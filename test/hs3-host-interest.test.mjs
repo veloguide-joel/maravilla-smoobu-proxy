@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Readable } from "node:stream";
 import { readFileSync } from "node:fs";
-import { createHostInterestHandler, validateInterest, hostInterestGate, noticeMessage, LIMITS, MAX_BODY_BYTES } from "../lib/host-interest.js";
+import { createHostInterestHandler, validateInterest, hostInterestGate, noticeMessage, confirmationMessage, CONFIRMATION_TEXT, LIMITS, MAX_BODY_BYTES } from "../lib/host-interest.js";
 
 const ORIGIN = "https://guest.example.invalid";
 const ENV = Object.freeze({ BOOKING_DATABASE_URL: "postgres://u:p@db.example.invalid/x", BOOKING_DATABASE_CA_PEM: "pem", MV_RATE_LIMIT_SALT: "s".repeat(40), BOOKING_UI_ORIGINS: ORIGIN });
@@ -69,6 +69,22 @@ test("notice: sent to the configured owner address with the visitor as reply-to,
     assert.deepEqual([x.statusCode, x.body, g.seen.sql.some(([s]) => /host_interest_notified/.test(s))], [200, { ok: true }, false], String(mail));
   }
   assert.equal(noticeMessage({ ...GOOD, where: null, airbnb: null }, { from: "a@b.co", to: "c@d.co" }).text.includes("Property location: -"), true);
+}));
+
+test("confirmation to the person who signed up: off unless enabled AND the notice settings exist; fixed text with nothing the visitor typed; replies go to the owner", () => withEnv(async () => {
+  assert.equal(hostInterestGate({ ...ENV, MV_HOST_INTEREST_CONFIRM: "enabled" }).config.confirm, false, "no sending settings, no confirmation");
+  assert.equal(hostInterestGate({ ...ENV, ...NOTICE }).config.confirm, false); assert.equal(hostInterestGate({ ...ENV, ...NOTICE, MV_HOST_INTEREST_CONFIRM: "yes" }).config.confirm, false);
+  const f = fake();
+  const r = await call(createHostInterestHandler({ env: { ...ENV, ...NOTICE, MV_HOST_INTEREST_CONFIRM: "enabled" }, deps: f.deps }), { body: JSON.stringify({ ...GOOD, name: "Evil <b>Name</b> http://spam.example", where: "SPAMTOWN" }) });
+  assert.deepEqual([r.statusCode, f.seen.mail.length], [200, 2]);
+  const m = JSON.parse(f.seen.mail[1][1].body);
+  assert.deepEqual([m.to, m.reply_to, m.from, m.subject, m.text], [["ana@example.invalid"], "owner@example.invalid", "MiCasaDirect <hosts@mail.example.invalid>", "You are on the MiCasaDirect host interest list", CONFIRMATION_TEXT]);
+  for (const typed of ["Evil", "spam", "SPAMTOWN", "airbnb.com/rooms"]) assert.equal(JSON.stringify(m).includes(typed), false, typed);
+  assert.deepEqual(Object.keys(confirmationMessage("a@b.co", { from: "x@y.co", to: "o@p.co" })).sort(), ["from", "reply_to", "subject", "text", "to"]);
+  for (const mail of [500, "throw"]) {   // a failed confirmation never fails the sign-up
+    const g = fake({ mail }); const x = await call(createHostInterestHandler({ env: { ...ENV, ...NOTICE, MV_HOST_INTEREST_CONFIRM: "enabled" }, deps: g.deps }));
+    assert.deepEqual([x.statusCode, x.body], [200, { ok: true }], String(mail));
+  }
 }));
 
 test("refusals: gate 404, origin 403, method 405, query 400, content type 415, bad JSON / fields 400, oversize 413 -- none touches the database or mail", () => withEnv(async () => {
