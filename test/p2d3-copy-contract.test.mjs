@@ -41,7 +41,7 @@ test("P2d-3 copy es: the same structure in Spanish; same refusals as bcc-v1", ()
 });
 
 test("P2d-3 request: the Bcc2 builders bind bcc-v2 into the request and its hash; recipient scope is unchanged", () => {
-  assert.deepEqual([...COPY_CONTRACTS], ["bcc-v1", "bcc-v2"]);
+  assert.deepEqual([...COPY_CONTRACTS], ["bcc-v1", "bcc-v2", "bcc-v3"]);   // E3 adds bcc-v3; the first two keep their positions
   const sender = { fromAddress: "bookings@mail.micasadirect.com", fromName: "MiCasaDirect" };
   const base = { template: "booking_confirmed", locale: "en", facts: facts(), sender, opId: OP };
   const t = buildBookingConfirmationRequestBcc2({ ...base, guest: { email: "delivered@resend.dev", firstName: "Ana" } });
