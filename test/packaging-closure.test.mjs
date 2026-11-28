@@ -146,7 +146,10 @@ test(".vercelignore and public/ containment are unchanged", () => {
   assert.deepEqual(readdirSync(join(ROOT, "public")).sort(), ["checkout-test.css", "checkout-test.html", "checkout-test.js", "checkout.css", "checkout.html", "checkout.js", "manage.html", "manage.js", "robots.txt"]);   // exact allowlist (E7 TEST page)
   // P6-2: the operator test page is not served on the production hosts (it redirects to the guest checkout); previews keep it
   assert.deepEqual(JSON.parse(readFileSync(join(ROOT, "vercel.json"), "utf8")), { outputDirectory: "public", redirects: ["book.micasadirect.com", "maravilla-smoobu-proxy.vercel.app"]
-    .map((value) => ({ source: "/checkout-test.html", has: [{ type: "host", value }], destination: "/checkout.html", permanent: false })) });
+    .map((value) => ({ source: "/checkout-test.html", has: [{ type: "host", value }], destination: "/checkout.html", permanent: false })),
+    // SEC1 (security review 2026-11-28): no page or API reply may be shown inside another site's frame; no MIME sniffing; no referrer.
+    headers: [{ source: "/(.*)", headers: [{ key: "X-Frame-Options", value: "DENY" }, { key: "Content-Security-Policy", value: "frame-ancestors 'none'" },
+      { key: "X-Content-Type-Options", value: "nosniff" }, { key: "Referrer-Policy", value: "no-referrer" }] }] });
 });
 
 test("E7.1/E7.2: no api/ route's import closure reaches the recovery modules, the reservation worker or the Hostaway adapter", () => {
