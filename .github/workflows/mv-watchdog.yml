@@ -4,8 +4,9 @@
 #   status     scripts/mv-status.mjs -- one READ ONLY database transaction; fails when a booking needs a person, a paid booking has
 #              waited longer than 20 minutes, or a paid booking is on a listing the runner may not process.
 #   freshness  the last SUCCESSFUL mv-pipeline run must be younger than `max_runner_age_minutes` (0 = skip; use it once a schedule runs).
-# A failed job makes GitHub email the owner. Schedule: every 15 minutes, LIVE, runner age limit 30 minutes (GitHub starts scheduled
-# runs late, so 30 rather than 15). Like the runner, the scheduled jobs do nothing unless repo variable MV_LIVE_SCHEDULE is "on".
+# A failed job makes GitHub email the owner. Schedule: every 15 minutes, LIVE, runner age limit 45 minutes. Measured 2026-11-26..28
+# (310 scheduled runner starts): GitHub started the 5-minute runner a median of 7 minutes apart, 99% within 21, longest gap 31
+# (around 00:00 UTC, both nights). 30 left no margin against a false alarm, so 45. Like the runner, the scheduled jobs do nothing unless repo variable MV_LIVE_SCHEDULE is "on".
 name: mv-watchdog
 on:
   schedule:
@@ -80,7 +81,7 @@ jobs:
       - name: The last successful mv-pipeline run must be recent
         env:
           GH_TOKEN: ${{ github.token }}
-          MV_MAX_AGE: ${{ inputs.max_runner_age_minutes || '30' }}
+          MV_MAX_AGE: ${{ inputs.max_runner_age_minutes || '45' }}
           MV_REPO: ${{ github.repository }}
         run: |
           [[ "$MV_MAX_AGE" =~ ^[0-9]{1,4}$ ]] || { echo "max_runner_age_minutes must be a number"; exit 1; }
