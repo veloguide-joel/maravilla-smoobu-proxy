@@ -432,3 +432,15 @@ and pointed in Squarespace DNS; decide indexing (the guest page has no noindex a
   - `MV_HOST_INTEREST_CONFIRM=enabled` (Preview) also sends a fixed-text confirmation to the person who signed up; replies go to the owner.
   - The runtime role can add a sign-up and mark its notice sent; it cannot read the list. The owner reads `booking.host_interest` in Supabase.
 - **Reminders set for the owner:** security review before live payments (2026-11-30); light code clean-up (2027-01-11).
+
+## 2026-11-28 (afternoon): owner interest list made live on the booking system (owner: "ready to make live")
+
+- Migration **0032 applied to the LIVE database** ("MiCasaDirect Production", SQL editor, one transaction; environment marker read back `live`;
+  table present, row security on, runtime role may add and mark only, 0 rows).
+- Vercel **Production**: `MV_HOST_INTEREST_FROM`, `MV_HOST_INTEREST_TO`, `MV_HOST_INTEREST_CONFIRM=enabled` added; the sending key was already there.
+- **Promoted** e7-test `61074fb` to `production` (fast-forward). This also took live: checkout brand colours, full listing descriptions behind
+  the scan, and Manage my booking (which answers 404 while payments are off, like the rest of the intent API).
+- Read back on book.micasadirect.com: `/api/health` 200, `/api/booking/listings` 200, `/api/checkout/config` 404 (payments still OFF;
+  `MV_CHECKOUT_LIVE_ACTIVATION` absent), `/api/hosts/interest` answers (403 to a non-guest-site origin).
+- **Not done:** the guest site itself is still preview-only (micasadirect.com is not attached), so no live sign-up has been made yet.
+  `MV_LIVE_APPROVED_REF` (the runner's commit) is unchanged.
