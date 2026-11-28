@@ -427,6 +427,7 @@ and pointed in Squarespace DNS; decide indexing (the guest page has no noindex a
   - 0032 is **applied to the TEST database only** ("maraVilla Booking DEV", 2026-11-28, SQL editor, one transaction). **NOT applied to LIVE.**
     Until it is, the LIVE endpoint answers 503 and the hosts page falls back to a pre-filled e-mail. Apply to LIVE only on the owner's word.
   - Vercel **Preview** settings: `MV_HOST_INTEREST_FROM=hosts@mail.micasadirect.com`, `MV_HOST_INTEREST_TO=info@micasadirect.com`,
-    `MV_HOST_INTEREST_RESEND_KEY` (owner-pasted; sending access). Production needs the same three before notices are sent there.
+    `MV_HOST_INTEREST_RESEND_KEY` (owner-pasted; sending access; set for Preview AND Production). Production still needs FROM and TO
+    before notices are sent there.
   - The runtime role can add a sign-up and mark its notice sent; it cannot read the list. The owner reads `booking.host_interest` in Supabase.
 - **Reminders set for the owner:** security review before live payments (2026-11-30); light code clean-up (2027-01-11).
