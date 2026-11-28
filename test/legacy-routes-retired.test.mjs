@@ -73,7 +73,8 @@ const EXPECTED_API_FILES = Object.freeze([
   "api/hostaway/calendar.js",
   "api/hostaway/listing.js",
   "api/hostaway/listings.js",
-  "api/hostaway/quote.js"
+  "api/hostaway/quote.js",
+  "api/hosts/interest.js"   // HS3: owner interest list (write-only; lib/host-interest.js)
 ]);
 
 const RETAINED_ROUTES = EXPECTED_API_FILES.filter((f) => !f.split("/").pop().startsWith("_"));
