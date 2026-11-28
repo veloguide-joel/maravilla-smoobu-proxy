@@ -417,3 +417,16 @@ Checked on the preview: 28 cards, `/` and `/property/:id` 200, the excluded path
 **Launch steps left (each on the owner's word):** booking-ui `DEV` -> `main`; micasadirect.com added to the booking-ui Vercel project
 and pointed in Squarespace DNS; decide indexing (the guest page has no noindex and robots.txt allows all); add
 `MV_CHECKOUT_LIVE_ACTIVATION` and redeploy. Before that: the owner cancels reservation MV-Z6KV455M in Hostaway and refunds USD 163.35.
+
+## 2026-11-28: guest-site additions and the owner interest list (TEST only so far)
+
+- **Manage my booking (M1, PR #289):** `public/manage.html`; `POST /api/checkout/intent-step {step:"lookup", ref, email}` (no bearer, read-only,
+  complete or host-cancelled bookings only, 10 tries/hour per reference). Not yet promoted. No link from the guest site or the e-mail yet.
+- **Full listing descriptions (PR #288):** `PUBLISH_DESCRIPTION = true` behind the private-content scan (owner decision). Not yet promoted.
+- **Owner interest list (HS3, PR #290):** `POST /api/hosts/interest` (`lib/host-interest.js`), migration `0032_host_interest`.
+  - 0032 is **applied to the TEST database only** ("maraVilla Booking DEV", 2026-11-28, SQL editor, one transaction). **NOT applied to LIVE.**
+    Until it is, the LIVE endpoint answers 503 and the hosts page falls back to a pre-filled e-mail. Apply to LIVE only on the owner's word.
+  - Vercel **Preview** settings: `MV_HOST_INTEREST_FROM=hosts@mail.micasadirect.com`, `MV_HOST_INTEREST_TO=info@micasadirect.com`,
+    `MV_HOST_INTEREST_RESEND_KEY` (owner-pasted; sending access). Production needs the same three before notices are sent there.
+  - The runtime role can add a sign-up and mark its notice sent; it cannot read the list. The owner reads `booking.host_interest` in Supabase.
+- **Reminders set for the owner:** security review before live payments (2026-11-30); light code clean-up (2027-01-11).
