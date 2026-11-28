@@ -71,6 +71,21 @@ const CONFIRM_SQL = `SELECT i.id::text AS id, i.ref, i.listing_id
                     AND o.state = 'pending' AND o.attempts = 0 AND o.dispatched_at IS NULL)
    ORDER BY i.created_at, i.id
    LIMIT $3`;
+/** XC1: confirmed, upcoming bookings (the stay has not ended) that are not yet recorded as cancelled */
+const CANCEL_SQL = `SELECT i.id::text AS id, i.listing_id, i.hostaway_reservation_id AS rid
+    FROM booking.intents i
+   WHERE i.environment = $1 AND i.listing_id = ANY($2::int[]) AND i.state = 'confirmed' AND i.created_at >= $3::timestamptz
+     AND i.hostaway_reservation_id IS NOT NULL AND i.to_date >= current_date AND booking.external_cancellation_public(i.id) IS NULL
+   ORDER BY i.from_date, i.id
+   LIMIT 500`;
+/** XC1: each booking is read from Hostaway in ONE of every CANCEL_SLOTS runs (about every half hour at the 5-minute schedule), at most
+ *  MAX_CANCEL_CHECKS reads per run. No state is kept: the slot is the booking id's first 8 hex digits modulo CANCEL_SLOTS. */
+export const CANCEL_SLOTS = 6;
+export const CANCEL_SLOT_MS = 300000;
+export const MAX_CANCEL_CHECKS = 10;
+/** refusals that only mean "one of our own workers holds this booking right now" */
+const CANCEL_RETRY_CODES = Object.freeze(["INTENT_LEASE_PRESENT", "WORK_LEASE_PRESENT", "OPERATION_LEASED", "STALE_VERSION"]);
+export const cancelSlotOf = (intentId) => Number.parseInt(String(intentId).replace(/-/g, "").slice(0, 8), 16) % CANCEL_SLOTS;
 /** worker outcomes that mean "a person must look" (a send may have happened and its result is not known) */
 const CONFIRM_ATTENTION = Object.freeze(["unknown", "lease_lost"]);
 
@@ -80,8 +95,10 @@ export async function runPipelineOnce(pool, cfgIn, deps = {}) {
   const intents = [];
   // P2d-2: booking confirmations (separate from the pipeline counts). code: null | CONFIRMATION_NOT_WIRED | DONE | NEEDS_REVIEW
   const confirmations = { code: null, candidates: 0, sent: 0, skipped: 0, attention: 0 };
+  // XC1: cancellations detected in Hostaway. code: null | CANCELLATION_CHECK_NOT_WIRED | DONE | NEEDS_REVIEW
+  const cancellations = { code: null, upcoming: 0, checked: 0, recorded: 0, unknown: 0, attention: 0 };
   const out = (outcome, code) => freeze({ version: MV_PIPELINE_VERSION, mode: v.ok ? v.cfg.mode : null, outcome, code,
-    counts: freeze({ ...counts }), intents: freeze(intents.map(freeze)), confirmations: freeze({ ...confirmations }) });
+    counts: freeze({ ...counts }), intents: freeze(intents.map(freeze)), confirmations: freeze({ ...confirmations }), cancellations: freeze({ ...cancellations }) });
   if (!v.ok) return out("REFUSED", v.code);
   if (typeof deps.buildPhases !== "function") return out("REFUSED", "PROVIDER_WIRING_REQUIRED");
   const cfg = v.cfg;
@@ -129,8 +146,31 @@ export async function runPipelineOnce(pool, cfgIn, deps = {}) {
       }
       confirmations.code = confirmations.attention > 0 ? "NEEDS_REVIEW" : "DONE";
     }
-    const bad = counts.stopped + counts.attention + confirmations.attention;
-    return out(bad > 0 ? "ATTENTION" : "OK", bad > 0 ? "NEEDS_REVIEW" : counts.candidates + confirmations.candidates === 0 ? "NOTHING_TO_DO" : "DONE");
+    // ---- XC1: has Hostaway cancelled an upcoming confirmed booking? READ only; a "cancelled" reply is recorded by the database function,
+    // which applies every 0027 rule itself and releases the nights. "unknown" is never treated as cancelled and is simply read again later.
+    if (typeof deps.readReservationStatus !== "function") cancellations.code = "CANCELLATION_CHECK_NOT_WIRED";
+    else {
+      const upcoming = (await client.query(CANCEL_SQL, [cfg.mode, cfg.listingIds, cfg.notBefore])).rows;
+      cancellations.upcoming = upcoming.length;
+      const slot = Math.floor((typeof deps.now === "function" ? deps.now() : Date.now()) / CANCEL_SLOT_MS) % CANCEL_SLOTS;
+      for (const row of upcoming.filter((x) => cancelSlotOf(x.id) === slot).slice(0, MAX_CANCEL_CHECKS)) {
+        cancellations.checked += 1;
+        let st = null;
+        try { st = await deps.readReservationStatus(String(row.rid)); } catch { st = null; }
+        if (!st || st.kind === "unknown") { cancellations.unknown += 1; continue; }
+        if (st.kind !== "cancelled") continue;
+        let r = null;
+        try { r = (await client.query("SELECT booking.record_detected_cancellation($1, $2, $3) AS r", [row.id, String(row.rid), cfg.workerId])).rows[0].r; } catch { r = null; }
+        if (r && r.status === "recorded") cancellations.recorded += 1;
+        else if (r && r.status === "already") continue;
+        else if (r && r.status === "refused" && CANCEL_RETRY_CODES.includes(r.code)) cancellations.unknown += 1;   // our own work is mid-step: read again later
+        else cancellations.attention += 1;                                         // refused by a 0027 rule, or the call failed: a person looks
+      }
+      cancellations.code = cancellations.attention > 0 ? "NEEDS_REVIEW" : "DONE";
+    }
+    const bad = counts.stopped + counts.attention + confirmations.attention + cancellations.attention;
+    const worked = counts.candidates + confirmations.candidates + cancellations.recorded;
+    return out(bad > 0 ? "ATTENTION" : "OK", bad > 0 ? "NEEDS_REVIEW" : worked === 0 ? "NOTHING_TO_DO" : "DONE");
   } finally {
     if (locked) await client.query("SELECT pg_advisory_unlock(hashtext($1), 0)", [LOCK_NAME]).catch(() => {});
     client.release();

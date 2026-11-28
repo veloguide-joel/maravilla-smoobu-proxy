@@ -136,7 +136,20 @@ export function createWiring(o) {
         capture: { adapterConfig, listings, executors: proxies.capture, stripeAccountId },
         recording: { listings: new Map([[listingId, recCfg]]), executors: proxies.recording } } };
   }
-  return freeze({ buildPhases });
+  /**
+   * XC1: ONE read of ONE reservation (GET /v1/reservations/{id}, the transport's allowlisted read form). Returns only what Hostaway says
+   * its status is: { kind: "cancelled" | "active" | "unknown" }. Any transport fault, non-200 reply or reply for another reservation is
+   * "unknown" -- never "cancelled". No write, no retry.
+   */
+  async function readReservationStatus(reservationId) {
+    if (typeof reservationId !== "string" || !/^[0-9]{1,12}$/.test(reservationId)) return freeze({ kind: "unknown" });
+    let r;
+    try { r = await hostawaySend({ method: "GET", path: `/v1/reservations/${reservationId}`, query: {} }, { signal: AbortSignal.timeout(15000) }); } catch { return freeze({ kind: "unknown" }); }
+    const j = r && r.httpStatus === 200 ? r.json : null;
+    if (!isObj(j) || j.status !== "success" || !isObj(j.result) || String(j.result.id) !== reservationId || typeof j.result.status !== "string") return freeze({ kind: "unknown" });
+    return freeze({ kind: j.result.status === "cancelled" ? "cancelled" : "active" });
+  }
+  return freeze({ buildPhases, readReservationStatus });
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
