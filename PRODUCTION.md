@@ -429,5 +429,6 @@ and pointed in Squarespace DNS; decide indexing (the guest page has no noindex a
   - Vercel **Preview** settings: `MV_HOST_INTEREST_FROM=hosts@mail.micasadirect.com`, `MV_HOST_INTEREST_TO=info@micasadirect.com`,
     `MV_HOST_INTEREST_RESEND_KEY` (owner-pasted; sending access; set for Preview AND Production). Production still needs FROM and TO
     before notices are sent there.
+  - `MV_HOST_INTEREST_CONFIRM=enabled` (Preview) also sends a fixed-text confirmation to the person who signed up; replies go to the owner.
   - The runtime role can add a sign-up and mark its notice sent; it cannot read the list. The owner reads `booking.host_interest` in Supabase.
 - **Reminders set for the owner:** security review before live payments (2026-11-30); light code clean-up (2027-01-11).
