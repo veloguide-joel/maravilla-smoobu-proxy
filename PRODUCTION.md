@@ -444,3 +444,24 @@ and pointed in Squarespace DNS; decide indexing (the guest page has no noindex a
   `MV_CHECKOUT_LIVE_ACTIVATION` absent), `/api/hosts/interest` answers (403 to a non-guest-site origin).
 - **Not done:** the guest site itself is still preview-only (micasadirect.com is not attached), so no live sign-up has been made yet.
   `MV_LIVE_APPROVED_REF` (the runner's commit) is unchanged.
+
+## 2026-11-28 (evening): security fixes, and the bcc-v3 confirmation e-mail made live (owner: "YES, go")
+
+- **Security review, first pass (read-only) and three fixes:** anti-framing / no-sniff / referrer headers on every response (both sites);
+  GitHub secret scanning and push protection on (both repositories); branch protection (no force-push, no deletion, admins included) on
+  `production` and `main` here and `main` of the guest-site repository. Both repositories stay public while the owners are the only hosts;
+  the booking repository goes private before third-party hosts are connected. From now on this file carries no booking references, guest
+  details or account identifiers.
+- **Schedules measured (two days, all runs successful):** the 5-minute runner starts a median of 7 minutes apart, longest gap 31. The
+  watchdog's runner-age limit is now 45 minutes.
+- **Confirmation e-mail `bcc-v3`** (home name, written-out dates, Manage my booking link):
+  - Migration **0033 applied to TEST and to LIVE** (SQL editor, one transaction each; read back: environment marker, the claim function and
+    the CHECK both admit bcc-v3, the CHECK is valid, runtime role may execute, public may not). `bcc-v1` / `bcc-v2` remain admitted.
+  - Proven on TEST with a real test booking on the pilot listing: confirmed, and the render row records `gn-v2 / bcc-v3 / en`, notify
+    succeeded. (A test booking made with a real address is held back with `RECIPIENT_OUT_OF_V1_SCOPE`, as designed.)
+  - `production` promoted to e7-test `4c5707a`; **`MV_LIVE_APPROVED_REF` moved to the same commit**; the next scheduled LIVE runner pass
+    checked out that commit and reported OK / NOTHING_TO_DO.
+  - Not yet seen in a real inbox: the first LIVE booking after this is the first real send of the new wording.
+- **TEST runner note:** it is confined to the pilot listing. A test booking on any other listing is never processed (the status look
+  reports it as paid-on-unlisted); use the direct checkout link for the pilot listing and the sink address as the guest e-mail.
+- Payments remain OFF (`MV_CHECKOUT_LIVE_ACTIVATION` absent).
