@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import { renderBookingConfirmationV2, renderBookingConfirmationV3, COPY_CONTRACT_VERSION_V3, INPUT_KEYS_V3, MANAGE_URL, longDate } from "../lib/checkout/booking-confirmation-copy.js";
 import { buildBookingConfirmationRequestBcc2, buildBookingConfirmationRequestBcc3, buildLiveBookingConfirmationRequestBcc3, INPUT_KEYS_BCC3, COPY_CONTRACTS, contentHashV2 } from "../lib/checkout/booking-confirmation-request.js";
 import { notificationWorkerGate, NOTIFICATION_HOME_OPTION_KEY } from "../lib/booking-db/notification-worker.js";
-import { HOME_NAMES, homeNameOf } from "../lib/checkout/home-names.js";
+import { HOME_NAMES, TEST_HOME_NAMES, homeNameOf, homeNameFor } from "../lib/checkout/home-names.js";
 import { CONFIRMATION_COPY_CONTRACT, CONFIRMATION_COPY_CONTRACT_FALLBACK } from "../scripts/mv-pipeline-wiring.mjs";
 
 const facts = () => ({ ref: "MV-ABCDEF12", checkIn: "2027-05-18", checkOut: "2027-05-20", nights: 2, guests: 2, totalMinor: 16335, currency: "USD" });
@@ -88,8 +88,13 @@ test("E3 home names: the 28 launch homes, each a valid name; the runner sends bc
   for (const [id, name] of HOME_NAMES) { assert.ok(Number.isSafeInteger(id) && id >= 628346 && id <= 628400, String(id)); assert.equal(renderBookingConfirmationV3(input({ home: name })).ok, true, name); }
   assert.deepEqual([homeNameOf(628392), homeNameOf(628377), homeNameOf(603566), homeNameOf("628392"), homeNameOf(null)], [HOME, "Victoria House - Villa A", null, null, null]);
   assert.deepEqual([CONFIRMATION_COPY_CONTRACT, CONFIRMATION_COPY_CONTRACT_FALLBACK], ["bcc-v3", "bcc-v2"]);
+  // E3b: the pilot test listing is named in test mode only, and is not one of the launch homes
+  assert.deepEqual([[...TEST_HOME_NAMES.keys()], HOME_NAMES.has(606998), homeNameFor("test", 606998), homeNameFor("live", 606998), homeNameFor("live", 628392), homeNameFor("test", 628392), homeNameFor("test", 1)],
+    [[606998], false, "MiCasaDirect test home", null, HOME, HOME, null]);
+  assert.equal(renderBookingConfirmationV3(input({ home: TEST_HOME_NAMES.get(606998) })).ok, true);
   const wiring = readFileSync(new URL("../scripts/mv-pipeline-wiring.mjs", import.meta.url), "utf8");
   assert.match(wiring, /home === null \? \{ \[NOTIFICATION_COPY_OPTION_KEY\]: CONFIRMATION_COPY_CONTRACT_FALLBACK \}/);
+  assert.match(wiring, /const home = homeNameFor\(mode, intentRef\.listingId\);/);
 });
 
 test("E3 migration 0033: 0031's statements with 'bcc-v3' added to the admitted list and CREATE OR REPLACE; nothing else", () => {
