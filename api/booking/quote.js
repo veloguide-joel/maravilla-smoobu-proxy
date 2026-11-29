@@ -16,7 +16,7 @@
 //
 // Nothing price- or rule-related is client-controlled: the client sends only
 // id, dates and guests. Currency comes from the listing, never from the
-// request or the pricing payload. No conversion. No caching (no-store).
+// request or the pricing payload. No conversion. No response caching (no-store); PERF3 keeps only listing constraints briefly in memory.
 // CORS: shared allowlist (lib/public-api.js).
 
 import { getHostawayEnvStatus, hostawayGet, hostawayPost } from "../../lib/hostaway.js";
@@ -47,6 +47,20 @@ async function fetchListingConstraints(id) {
     currency,
     listing: { id, personCapacity: raw.personCapacity, minNights: raw.minNights, maxNights: raw.maxNights }
   };
+}
+
+// PERF3 (2026-11-29): a listing's constraints (capacity, min/max nights, currency) change rarely, so a good answer is kept in this
+// instance's memory for a few minutes; a search over N homes then costs one Hostaway call less per home. Only good answers are kept.
+// The calendar and the price are NEVER cached: they are read fresh for every quote, as before.
+const CONSTRAINTS_TTL_MS = 5 * 60 * 1000;
+const constraintsCache = new Map(); // id -> { expiresAt, value }
+async function listingConstraints(id) {
+  const hit = constraintsCache.get(id);
+  if (hit && hit.expiresAt > Date.now()) return hit.value;
+  const value = await fetchListingConstraints(id);
+  if (value.ok) constraintsCache.set(id, { expiresAt: Date.now() + CONSTRAINTS_TTL_MS, value });
+  else constraintsCache.delete(id);
+  return value;
 }
 
 export default async function handler(req, res) {
@@ -89,11 +103,13 @@ export default async function handler(req, res) {
       };
 
       // --- 2. listing constraints ---
-      const lc = await stage("listing", () => fetchListingConstraints(id));
+      // PERF3: the calendar read (step 3) starts at the same time; both must succeed before step 4, in the same order as before.
+      const calPending = stage("calendar", () => fetchCalendarDays({ listingId: id, from, to, timeoutMs: UPSTREAM_TIMEOUT_MS }));
+      const lc = await stage("listing", () => listingConstraints(id));
       if (!lc.ok) { console.error("[booking/quote] listing problem", { id, error: lc.error, upstreamStatus: lc.upstreamStatus ?? null }); return { status: 502, body: { ok: false, error: "LISTING_UNAVAILABLE" } }; }
 
       // --- 3. fresh calendar, from..to inclusive (check-out day included) ---
-      const cal = await stage("calendar", () => fetchCalendarDays({ listingId: id, from, to, timeoutMs: UPSTREAM_TIMEOUT_MS }));
+      const cal = await calPending;
       if (!cal.ok) { console.error("[booking/quote] calendar problem", { id, error: cal.error, upstreamStatus: cal.upstreamStatus ?? null }); return { status: 502, body: { ok: false, error: "AVAILABILITY_UNAVAILABLE" } }; }
 
       // --- 4. bookability gate ---
