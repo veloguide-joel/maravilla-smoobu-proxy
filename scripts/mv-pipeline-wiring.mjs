@@ -18,6 +18,7 @@ import { createE7HostawaySend, createE7StripeTestSend, createE7StripeLiveSend } 
 import { createE7RealExchange } from "./e7-connected/real-exchange.mjs";
 import { runNotificationStep, NOTIFICATION_V2_OPTION_KEY, NOTIFICATION_PROVIDER_OPTION_KEY, NOTIFICATION_COPY_OPTION_KEY, NOTIFICATION_HOME_OPTION_KEY } from "../lib/booking-db/notification-worker.js";
 import { homeNameFor } from "../lib/checkout/home-names.js";
+import { renderCancellationNotice, renderOwnerNote } from "../lib/checkout/cancellation-notice-copy.js";
 import { createResendNotificationExecutor } from "../lib/notify/resend-notification-executor.js";
 import { createResendExchange } from "./e7-resend/resend-exchange.mjs";
 
@@ -149,7 +150,70 @@ export function createWiring(o) {
     if (!isObj(j) || j.status !== "success" || !isObj(j.result) || String(j.result.id) !== reservationId || typeof j.result.status !== "string") return freeze({ kind: "unknown" });
     return freeze({ kind: j.result.status === "cancelled" ? "cancelled" : "active" });
   }
-  return freeze({ buildPhases, readReservationStatus });
+  /**
+   * XC2: ONE read of ONE PaymentIntent with its charge (the transport's allowlisted read form). Returns what Stripe says has been
+   * refunded on that charge: { kind: "none" } | { kind: "refunded", amountMinor, chargeRef } | { kind: "unknown" }. No write, no retry.
+   */
+  async function readRefund(paymentIntentId) {
+    if (typeof paymentIntentId !== "string" || !/^pi_[A-Za-z0-9_]{1,250}$/.test(paymentIntentId)) return freeze({ kind: "unknown" });
+    let o;
+    try { o = await stripeSend({ op: "paymentIntents.retrieve", id: paymentIntentId, params: { expand: ["latest_charge"] } }, { signal: AbortSignal.timeout(15000) }); } catch { return freeze({ kind: "unknown" }); }
+    const ch = isObj(o) ? o.latest_charge : null;
+    if (!isObj(ch) || typeof ch.id !== "string" || !/^(ch|py)_[A-Za-z0-9]{1,100}$/.test(ch.id) || ch.currency !== "usd"
+        || !Number.isSafeInteger(ch.amount_refunded) || ch.amount_refunded < 0) return freeze({ kind: "unknown" });
+    return ch.amount_refunded === 0 ? freeze({ kind: "none" }) : freeze({ kind: "refunded", amountMinor: ch.amount_refunded, chargeRef: ch.id });
+  }
+  return freeze({ buildPhases, readReservationStatus, readRefund });
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// XC2: cancellation / refund e-mails (deps.sendNotice). The database decides who may be e-mailed and that it happens at most once
+// (0035 claim: recipient scope by database marker, one row per booking per kind). The runner passes only facts it verified with the
+// provider in THIS run; for a refund the claimed amount must equal the amount just read from Stripe, or nothing is sent.
+export const NOTICE_SENDER = "MiCasaDirect <bookings@mail.micasadirect.com>";
+export const NOTICE_REPLY_TO = "info@micasadirect.com";
+export const NOTICE_OWNER_TO = freeze({ live: "info@micasadirect.com", test: "delivered@resend.dev" });
+const RESEND_URL = "https://api.resend.com/emails";
+/**
+ * createNoticeWiring({ mode, pool, resendKey, workerId, fetch? }) -> { sendNotice(kind, intentId, listingId, verifiedMinor?) -> { outcome, code? } }
+ * outcome: "sent" | "skipped" (already done / busy / nothing to say) | "held" (the database holds it) | "attention"
+ */
+export function createNoticeWiring(o) {
+  if (!isObj(o) || (o.mode !== "test" && o.mode !== "live")) refuse("MODE_INVALID");
+  if (typeof o.resendKey !== "string" || !RESEND_KEY_RE.test(o.resendKey)) refuse("CREDENTIAL_INVALID");
+  if (!o.pool || typeof o.pool.query !== "function") refuse("POOL_REQUIRED");
+  if (typeof o.workerId !== "string" || !/^[A-Za-z0-9._:-]{1,80}$/.test(o.workerId)) refuse("LABEL_INVALID");
+  const { mode, pool, workerId } = o; const key = o.resendKey;
+  const doFetch = typeof o.fetch === "function" ? o.fetch : (...a) => globalThis.fetch(...a);
+  const post = async (idem, body) => {
+    const r = await doFetch(RESEND_URL, { method: "POST", signal: AbortSignal.timeout(15000),
+      headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json", "Idempotency-Key": idem }, body: JSON.stringify(body) });
+    if (!r || r.status !== 200) return null;
+    const j = await r.json().catch(() => null);
+    return isObj(j) && typeof j.id === "string" && /^[A-Za-z0-9-]{1,100}$/.test(j.id) ? j.id : null;
+  };
+  async function sendNotice(kind, intentId, listingId, verifiedMinor) {
+    const out = (outcome, code) => freeze(code ? { outcome, code } : { outcome });
+    let c;
+    try { c = (await pool.query("SELECT booking.cancellation_notice_claim($1, $2, $3) AS r", [intentId, kind, workerId])).rows[0].r; } catch { return out("attention", "CLAIM_FAILED"); }
+    if (!isObj(c)) return out("attention", "CLAIM_FAILED");
+    if (c.status === "done" || c.status === "busy") return out("skipped");
+    if (c.status === "held") return out("held", typeof c.code === "string" ? c.code : "HELD");
+    if (c.status !== "claimed") return out("attention", typeof c.code === "string" ? c.code : "CLAIM_REFUSED");
+    if (kind === "refunded" && (!Number.isSafeInteger(verifiedMinor) || c.refundedMinor !== verifiedMinor)) return out("attention", "REFUND_AMOUNT_NOT_VERIFIED");
+    const home = homeNameFor(mode, listingId) ?? "Your MiCasaDirect home";
+    const copy = renderCancellationNotice({ kind, firstName: c.firstName, home, from: c.from, to: c.to, ref: c.ref, refundedMinor: c.refundedMinor, currency: c.currency });
+    if (!copy.ok) return out("attention", copy.code);
+    let id = null;
+    try { id = await post(`xcn-${c.id}`, { from: NOTICE_SENDER, to: [c.email], reply_to: NOTICE_REPLY_TO, subject: copy.subject, text: copy.text }); } catch { id = null; }
+    if (id === null) return out("attention", "SEND_NOT_CONFIRMED");            // the claim lapses after 15 minutes; the same idempotency key is reused
+    let done = false;
+    try { done = (await pool.query("SELECT booking.cancellation_notice_done($1, $2, $3) AS ok", [c.id, workerId, id])).rows[0].ok === true; } catch { done = false; }
+    if (!done) return out("attention", "RECEIPT_NOT_RECORDED");
+    try { const note = renderOwnerNote({ kind, ref: c.ref, refundedMinor: c.refundedMinor }); await post(`xcn-owner-${c.id}`, { from: NOTICE_SENDER, to: [NOTICE_OWNER_TO[mode]], subject: note.subject, text: note.text }); } catch { /* best effort: the guest e-mail is the record */ }
+    return out("sent");
+  }
+  return freeze({ sendNotice });
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

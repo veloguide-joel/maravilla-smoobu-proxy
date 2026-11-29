@@ -83,6 +83,11 @@ const CANCEL_SQL = `SELECT i.id::text AS id, i.listing_id, i.hostaway_reservatio
 export const CANCEL_SLOTS = 6;
 export const CANCEL_SLOT_MS = 300000;
 export const MAX_CANCEL_CHECKS = 10;
+/** XC2: recorded cancellations that still need a refund look-up or an e-mail (database function, 0035) */
+const FOLLOWUP_SQL = `SELECT intent_id::text AS id, payment_intent_id AS pi, reservation_id AS rid, refund_status, cancel_notice_due, refund_notice_due,
+         (SELECT listing_id FROM booking.intents i WHERE i.id = f.intent_id) AS listing_id
+    FROM booking.cancellation_followups($1, $2::int[], $3::timestamptz) f`;
+export const MAX_FOLLOWUPS = 10;       // bookings worked per run (each at most one Hostaway read, one Stripe read and two e-mails)
 /** refusals that only mean "one of our own workers holds this booking right now" */
 const CANCEL_RETRY_CODES = Object.freeze(["INTENT_LEASE_PRESENT", "WORK_LEASE_PRESENT", "OPERATION_LEASED", "STALE_VERSION"]);
 export const cancelSlotOf = (intentId) => Number.parseInt(String(intentId).replace(/-/g, "").slice(0, 8), 16) % CANCEL_SLOTS;
@@ -97,8 +102,10 @@ export async function runPipelineOnce(pool, cfgIn, deps = {}) {
   const confirmations = { code: null, candidates: 0, sent: 0, skipped: 0, attention: 0 };
   // XC1: cancellations detected in Hostaway. code: null | CANCELLATION_CHECK_NOT_WIRED | DONE | NEEDS_REVIEW
   const cancellations = { code: null, upcoming: 0, checked: 0, recorded: 0, unknown: 0, attention: 0 };
+  // XC2: refunds seen in Stripe and guest e-mails for recorded cancellations. code: null | FOLLOWUP_NOT_WIRED | FOLLOWUP_NOT_INSTALLED | DONE | NEEDS_REVIEW
+  const followups = { code: null, open: 0, refundsChecked: 0, refundsRecorded: 0, emailsSent: 0, held: 0, unknown: 0, attention: 0 };
   const out = (outcome, code) => freeze({ version: MV_PIPELINE_VERSION, mode: v.ok ? v.cfg.mode : null, outcome, code,
-    counts: freeze({ ...counts }), intents: freeze(intents.map(freeze)), confirmations: freeze({ ...confirmations }), cancellations: freeze({ ...cancellations }) });
+    counts: freeze({ ...counts }), intents: freeze(intents.map(freeze)), confirmations: freeze({ ...confirmations }), cancellations: freeze({ ...cancellations }), followups: freeze({ ...followups }) });
   if (!v.ok) return out("REFUSED", v.code);
   if (typeof deps.buildPhases !== "function") return out("REFUSED", "PROVIDER_WIRING_REQUIRED");
   const cfg = v.cfg;
@@ -168,8 +175,53 @@ export async function runPipelineOnce(pool, cfgIn, deps = {}) {
       }
       cancellations.code = cancellations.attention > 0 ? "NEEDS_REVIEW" : "DONE";
     }
-    const bad = counts.stopped + counts.attention + confirmations.attention + cancellations.attention;
-    const worked = counts.candidates + confirmations.candidates + cancellations.recorded;
+    // ---- XC2: for a recorded cancellation: (1) has a refund been made in Stripe? READ only; an amount above zero is recorded by the
+    // database function (0027 rules). (2) e-mails: "cancelled" once Hostaway has confirmed the cancellation in THIS run, "refunded" once
+    // Stripe has confirmed the recorded amount in THIS run. The database allows each e-mail at most once per booking.
+    if (typeof deps.readRefund !== "function" || typeof deps.sendNotice !== "function" || typeof deps.readReservationStatus !== "function") followups.code = "FOLLOWUP_NOT_WIRED";
+    else {
+      let open = null;
+      try { open = (await client.query(FOLLOWUP_SQL, [cfg.mode, cfg.listingIds, cfg.notBefore])).rows; } catch { open = null; }   // 0035 not applied yet
+      if (open === null) followups.code = "FOLLOWUP_NOT_INSTALLED";
+      else {
+        const slotNow = Math.floor((typeof deps.now === "function" ? deps.now() : Date.now()) / CANCEL_SLOT_MS) % CANCEL_SLOTS;
+        // a booking still waiting for a refund is looked up once per CANCEL_SLOTS runs; one with an e-mail due is worked in every run
+        const due = open.filter((r) => r.cancel_notice_due || r.refund_notice_due || (r.refund_status === "pending" && cancelSlotOf(r.id) === slotNow));
+        followups.open = open.length;
+        for (const row of due.slice(0, MAX_FOLLOWUPS)) {
+          let refund = null;                                                      // Stripe's answer in this run, read at most once per booking
+          const stripe = async () => { if (refund === null) { followups.refundsChecked += 1; try { refund = await deps.readRefund(String(row.pi)); } catch { refund = null; } if (!refund) refund = { kind: "unknown" }; } return refund; };
+          let refundDue = row.refund_notice_due === true;
+          if (row.refund_status === "pending" && row.pi) {
+            const r = await stripe();
+            if (r.kind === "unknown") followups.unknown += 1;
+            else if (r.kind === "refunded") {
+              let rec = null;
+              try { rec = (await client.query("SELECT booking.record_detected_refund($1, $2, $3, $4) AS r", [row.id, r.amountMinor, r.chargeRef, cfg.workerId])).rows[0].r; } catch { rec = null; }
+              if (rec && rec.status === "recorded") { followups.refundsRecorded += 1; refundDue = true; }
+              else if (!(rec && rec.status === "already")) followups.attention += 1;
+            }
+          }
+          const tally = (res) => { if (!res || res.outcome === "attention") followups.attention += 1; else if (res.outcome === "sent") followups.emailsSent += 1; else if (res.outcome === "held") followups.held += 1; };
+          if (row.cancel_notice_due) {
+            let st = null;
+            try { st = await deps.readReservationStatus(String(row.rid)); } catch { st = null; }
+            if (st && st.kind === "cancelled") { let res = null; try { res = await deps.sendNotice("cancelled", row.id, row.listing_id); } catch { res = null; } tally(res); }
+            else if (st && st.kind === "active") followups.attention += 1;        // recorded as cancelled but Hostaway says active: a person looks, no e-mail
+            else followups.unknown += 1;
+          }
+          if (refundDue && row.pi) {
+            const r = await stripe();
+            if (r.kind === "refunded") { let res = null; try { res = await deps.sendNotice("refunded", row.id, row.listing_id, r.amountMinor); } catch { res = null; } tally(res); }
+            else if (r.kind === "none") followups.attention += 1;                 // a refund is recorded but Stripe shows none: a person looks, no e-mail
+            else followups.unknown += 1;
+          }
+        }
+        followups.code = followups.attention > 0 ? "NEEDS_REVIEW" : "DONE";
+      }
+    }
+    const bad = counts.stopped + counts.attention + confirmations.attention + cancellations.attention + followups.attention;
+    const worked = counts.candidates + confirmations.candidates + cancellations.recorded + followups.refundsRecorded + followups.emailsSent;
     return out(bad > 0 ? "ATTENTION" : "OK", bad > 0 ? "NEEDS_REVIEW" : worked === 0 ? "NOTHING_TO_DO" : "DONE");
   } finally {
     if (locked) await client.query("SELECT pg_advisory_unlock(hashtext($1), 0)", [LOCK_NAME]).catch(() => {});
@@ -243,7 +295,7 @@ export async function main(env = process.env, out = (line) => process.stdout.wri
   if (!p.ok) return say({ version: MV_PIPELINE_VERSION, outcome: "REFUSED", code: p.code });
   let pool = null;
   try {
-    const [{ createBookingPool }, { createWiring, createConfirmationWiring }, { readFile }, { createHash }] = await Promise.all([import("../lib/booking-db/pool.js"), import("./mv-pipeline-wiring.mjs"),
+    const [{ createBookingPool }, { createWiring, createConfirmationWiring, createNoticeWiring }, { readFile }, { createHash }] = await Promise.all([import("../lib/booking-db/pool.js"), import("./mv-pipeline-wiring.mjs"),
       import("node:fs/promises"), import("node:crypto")]);
     let ca; try { ca = await readFile(p.db.caFile); } catch { return say({ version: MV_PIPELINE_VERSION, outcome: "REFUSED", code: "CA_UNREADABLE" }); }
     if (ca.length > 16384 || createHash("sha256").update(ca).digest("hex") !== OFFICIAL_CA_SHA256) return say({ version: MV_PIPELINE_VERSION, outcome: "REFUSED", code: "CA_INVALID" });
@@ -251,7 +303,8 @@ export async function main(env = process.env, out = (line) => process.stdout.wri
     const wiring = createWiring({ ...p.wiring, pool });
     const resendKey = typeof env[RESEND_KEY_ENV] === "string" && env[RESEND_KEY_ENV] !== "" ? env[RESEND_KEY_ENV] : null;   // optional: absent = confirmations not wired
     const conf = resendKey === null ? {} : createConfirmationWiring({ mode: p.wiring.mode, pool, resendKey, runId: p.wiring.runId });
-    return say(await runPipelineOnce(pool, p.cfg, { ...wiring, ...conf }));
+    const notice = resendKey === null ? {} : createNoticeWiring({ mode: p.wiring.mode, pool, resendKey, workerId: p.cfg.workerId });   // XC2: same optional key
+    return say(await runPipelineOnce(pool, p.cfg, { ...wiring, ...conf, ...notice }));
   } catch (e) {
     return say({ version: MV_PIPELINE_VERSION, outcome: "REFUSED", code: safe(e && e.code, "RUNNER_FAILED") });
   } finally { if (pool) await pool.end().catch(() => {}); }

@@ -62,7 +62,9 @@ export function viewOf(b, homeName) {
     lines: price ? (Array.isArray(price.lines) ? price.lines : []).filter((l) => l && typeof l.label === "string" && Number.isInteger(l.amountMinor))
       .map((l) => `${l.label}: ${formatMoney(l.amountMinor, price.currency)}`) : [],
     total: price ? `Total paid: ${formatMoney(price.totalMinor, price.currency)}` : null,
-    refund: cancelled && typeof b.refundStatus === "string" && Object.hasOwn(REFUND_TEXT, b.refundStatus) ? REFUND_TEXT[b.refundStatus] : null
+    refund: cancelled && b.refund && Number.isInteger(b.refund.amountMinor) && b.refund.amountMinor > 0 && typeof b.refund.currency === "string"
+      ? `Refunded: ${formatMoney(b.refund.amountMinor, b.refund.currency)} to the card you paid with.`
+      : cancelled && typeof b.refundStatus === "string" && Object.hasOwn(REFUND_TEXT, b.refundStatus) ? REFUND_TEXT[b.refundStatus] : null
   };
 }
 /** mailto: link for a request to the host. The body names the booking only (no personal data beyond what the guest types). */

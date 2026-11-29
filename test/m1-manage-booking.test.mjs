@@ -95,7 +95,7 @@ const poolFor = (row, xc = null, fail = false) => ({ query: async (sql) => {
 test("core projection: only a complete or host-cancelled booking is shown; the reply carries the stay and price, nothing personal or internal", async () => {
   const ok = await lookupBooking({ pool: poolFor(ROW()) }, "i1");
   if (ok.http !== 200) return assert.fail(`fixture row not accepted as complete: ${JSON.stringify(ok.body)}`);
-  assert.deepEqual(ok.body, { booking: { ref: "MV-ABCD2345", stage: "complete", refundStatus: null, listingId: 628392, from: "2027-05-18", to: "2027-05-20", guests: 2,
+  assert.deepEqual(ok.body, { booking: { ref: "MV-ABCD2345", stage: "complete", refundStatus: null, refund: null, listingId: 628392, from: "2027-05-18", to: "2027-05-20", guests: 2,
     price: { currency: "USD", totalMinor: 16335, lines: [{ label: "2 nights", amountMinor: 13500 }, { label: "Taxes", amountMinor: 2835 }] } } });
   const text = JSON.stringify(ok.body);
   for (const bad of ["pi_1", "71000001", "5001", "i1\"", "email", "firstName", "token"]) assert.equal(text.includes(bad), false, bad);

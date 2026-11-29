@@ -95,7 +95,7 @@ test("XC1 wiring: one GET of that reservation; only Hostaway's own 'cancelled' c
 
 test("XC1 source: the status read is a GET with no body, and the migration grants only the runner", () => {
   const w = readFileSync(new URL("../scripts/mv-pipeline-wiring.mjs", import.meta.url), "utf8");
-  const fn = w.slice(w.indexOf("async function readReservationStatus"), w.indexOf("return freeze({ buildPhases, readReservationStatus })"));
+  const fn = w.slice(w.indexOf("async function readReservationStatus"), w.indexOf("async function readRefund"));
   assert.match(fn, /method: "GET", path: `\/v1\/reservations\/\$\{reservationId\}`, query: \{\} \}/);
   assert.ok(!/POST|PUT|DELETE|body/.test(fn));
   assert.match(fn, /j\.result\.status === "cancelled" \? "cancelled" : "active"/);
