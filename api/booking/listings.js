@@ -36,6 +36,7 @@ import { applyPublicCors, withDeadline } from "../../lib/public-api.js"; // shar
 const UPSTREAM_TIMEOUT_MS = 8000;   // per listing request (after token mint)
 const OVERALL_DEADLINE_MS = 20000;  // whole handler, incl. token mint + retry
 const CACHE_TTL_MS = 10 * 60 * 1000;
+export const CDN_CACHE_CONTROL = "s-maxage=300, stale-while-revalidate=604800";   // PERF1: opt-in only (?cdn=1)
 // C87: ONE budget for the WHOLE feed operation (token wait / mint, every data attempt incl. its body, the single 401 refresh and
 // retry). When it expires every in-flight request is aborted through a shared signal, no request starts afterwards, and the
 // listings already fetched are returned (partial). It ends well before OVERALL_DEADLINE_MS, so started work cannot outlive the
@@ -124,12 +125,23 @@ export default async function handler(req, res) {
 
   // C2: never browser-cacheable, for any origin (see the Caching note above).
   const okCacheControl = "no-store";
+  // PERF1 (2026-11-29): `?cdn=1` from an allowlisted origin opts a COMPLETE answer into Vercel's CDN cache (5 min fresh, then served
+  // stale while the CDN refreshes it in the background), so a visitor does not wait for the Hostaway round trip. The CDN keys the
+  // copy on Origin (Vary), so each origin keeps its own ACAO. The browser side stays uncached: the caller must fetch with
+  // cache: "no-store" (no stored copy, so no 304 revalidation -- the C2 fault cannot occur). Without the parameter nothing changes.
+  const cdn = corsAllowed === true && req.query != null && req.query.cdn === "1";
+  const okHeaders = (complete) => {
+    if (cdn && complete) {
+      res.setHeader("Cache-Control", "public, max-age=0, must-revalidate");
+      res.setHeader("Vercel-CDN-Cache-Control", CDN_CACHE_CONTROL);
+    } else res.setHeader("Cache-Control", okCacheControl);
+  };
 
   const catalog = resolvePublicCatalog();
   if (catalog.reason) console.error("[booking/listings] catalog fell back to pilot", { reason: catalog.reason });
   const now = Date.now();
   if (cache && cache.mode === catalog.mode && cache.expiresAt > now) {
-    res.setHeader("Cache-Control", okCacheControl);
+    okHeaders(true);
     res.setHeader("X-Listings-Cache", "hit");
     res.status(200).json(cache.body);
     return;
@@ -143,7 +155,7 @@ export default async function handler(req, res) {
       return;
     }
     if (!result.body.partial) cache = { mode: catalog.mode, expiresAt: Date.now() + CACHE_TTL_MS, body: result.body }; // only cache complete answers, per catalog mode
-    res.setHeader("Cache-Control", okCacheControl);
+    okHeaders(!result.body.partial);
     res.setHeader("X-Listings-Cache", "miss");
     res.status(200).json(result.body);
   } catch (err) {
