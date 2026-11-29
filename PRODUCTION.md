@@ -465,3 +465,16 @@ and pointed in Squarespace DNS; decide indexing (the guest page has no noindex a
 - **TEST runner note:** it is confined to the pilot listing. A test booking on any other listing is never processed (the status look
   reports it as paid-on-unlisted); use the direct checkout link for the pilot listing and the sink address as the guest e-mail.
 - Payments remain OFF (`MV_CHECKOUT_LIVE_ACTIVATION` absent).
+
+## 2026-11-28 (night) — cancellations made in Hostaway are detected automatically (XC1)
+
+- The runner reads each upcoming confirmed booking's status from Hostaway (GET only), each booking about once every half hour
+  (6 five-minute slots, at most 10 reads a run). Output has a new `cancellations` block: upcoming / checked / recorded / unknown / attention.
+- Hostaway "cancelled" -> `booking.record_detected_cancellation` (migration 0034) records it through the 0027 function and releases the
+  nights. Recorded as attested_by `system`, justification `DETECTED_CANCELLED_IN_HOSTAWAY`, refund `pending`.
+- An unclear or failed read is never treated as cancelled. A refusal by a 0027 rule makes the run ATTENTION (watchdog flags it).
+- Migration 0034 applied on TEST and LIVE (owner's yes, 2026-11-28). Proven on TEST: owner cancelled a test reservation in Hostaway,
+  the next due run recorded it and released the claim.
+- Cancelling and refunding themselves stay manual (Hostaway / Stripe). NOT built yet: reading the refund from Stripe; an email notice to the owner.
+- Known trade-off: the web runtime shares the runner's database role, so it can also call the 0034 function (it can release nights for a
+  booking whose reservation number it supplies; it cannot move money). Splitting the roles belongs to the January clean-up.
