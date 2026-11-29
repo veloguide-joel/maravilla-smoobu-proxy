@@ -491,3 +491,20 @@ and pointed in Squarespace DNS; decide indexing (the guest page has no noindex a
 - Measured on preview: first load 5.6 s -> 0.65 s; 28-home search 7.9 s -> about 3 s (first price at about 0.5 s).
 - Known ceiling: a search still makes about 2 Hostaway calls per home; Hostaway documents 15 req/10 s per IP and 20 per account. Before
   third-party hosts (March 2027): keep our own calendar/price copy refreshed in the background and search that.
+
+## 2026-11-29 (afternoon) — refunds read from Stripe; cancellation and refund e-mails (XC2)
+
+- Migration 0035 applied on TEST and LIVE (owner's yes, 2026-11-29). Additive only. On LIVE the one cancellation recorded before it is
+  held (`PREDATES_NOTICES`), so no e-mail is ever sent for it.
+- Runner (new `followups` block in its output): for a recorded cancellation still waiting for a refund it reads the PaymentIntent from
+  Stripe (GET only, about every half hour, for 60 days). An amount above zero is recorded through the 0027 function as `system`.
+  Zero writes nothing ("no refund" is never inferred).
+- Guest e-mails, owner-approved wording, English: "cancelled" (no amount) after Hostaway confirms the cancellation in the same run;
+  "refunded" (amount) after Stripe confirms the recorded amount in the same run. One of each per booking, at most. Recipient scope is the
+  database's existing rule. The owner gets a one-line note for each (booking reference only).
+- Manage booking shows the refunded amount.
+- Proven on TEST: owner cancelled in Hostaway and refunded in Stripe test mode; one run recorded both and sent both e-mails; a second
+  run sent nothing.
+- Production code promoted. THE LIVE RUNNER IS NOT ON THIS VERSION YET: `MV_LIVE_APPROVED_REF` still names the previous commit until
+  the owner confirms the GitHub settings change. Until then live cancellations are detected (XC1) but no e-mail goes out and refunds are not read.
+- Still manual: cancelling (Hostaway) and refunding (Stripe). A refund without a cancellation is not handled.
