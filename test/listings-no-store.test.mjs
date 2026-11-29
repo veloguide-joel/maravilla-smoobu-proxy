@@ -101,5 +101,7 @@ test("public-field whitelist unchanged (20 keys) under the new cache policy", as
 test("source guard: no browser max-age remains in the listings route", async () => {
   const { readFileSync } = await import("node:fs");
   const src = readFileSync(new URL("../api/booking/listings.js", import.meta.url), "utf8");
-  assert.equal(/max-age|BROWSER_MAX_AGE/.test(src.replace(/^\s*\/\/.*$/gm, "")), false);
+  // PERF1: the opt-in CDN mode may say "max-age=0" (browser: never fresh) and "s-maxage" (CDN only); any other max-age is still refused.
+  const code = src.replace(/^\s*\/\/.*$/gm, "").replaceAll("max-age=0, must-revalidate", "").replaceAll("s-maxage=", "");
+  assert.equal(/max-age|BROWSER_MAX_AGE/.test(code), false);
 });
