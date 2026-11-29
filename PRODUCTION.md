@@ -478,3 +478,16 @@ and pointed in Squarespace DNS; decide indexing (the guest page has no noindex a
 - Cancelling and refunding themselves stay manual (Hostaway / Stripe). NOT built yet: reading the refund from Stripe; an email notice to the owner.
 - Known trade-off: the web runtime shares the runner's database role, so it can also call the 0034 function (it can release nights for a
   booking whose reservation number it supplies; it cannot move money). Splitting the roles belongs to the January clean-up.
+
+## 2026-11-29 — speed: listing feed, card photos, search (PERF1–3)
+
+- PERF1: `/api/booking/listings?cdn=1` from an allowlisted origin is served from Vercel's CDN (5 min fresh, then stale-while-revalidate).
+  The guest site requests it with `cache: "no-store"` so the browser keeps no copy. Without the parameter the route is unchanged.
+  Effect: a Hostaway edit to a name / photo / description can take about 5 minutes to show. Prices and availability are not cached.
+- PERF2 (guest site): card photos go through Vercel image resizing (480/768/1080 webp, fallback to the original); only the first row
+  loads eagerly. Only the 28 card photos are resized (plan quota not checked).
+- PERF3: a quote keeps a listing's constraints in instance memory for 5 minutes and starts the calendar read in parallel; the guest site
+  shows each home's answer as it arrives, 6 checks at a time. Calendar and price are read fresh for every quote.
+- Measured on preview: first load 5.6 s -> 0.65 s; 28-home search 7.9 s -> about 3 s (first price at about 0.5 s).
+- Known ceiling: a search still makes about 2 Hostaway calls per home; Hostaway documents 15 req/10 s per IP and 20 per account. Before
+  third-party hosts (March 2027): keep our own calendar/price copy refreshed in the background and search that.
