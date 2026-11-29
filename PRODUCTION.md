@@ -505,6 +505,6 @@ and pointed in Squarespace DNS; decide indexing (the guest page has no noindex a
 - Manage booking shows the refunded amount.
 - Proven on TEST: owner cancelled in Hostaway and refunded in Stripe test mode; one run recorded both and sent both e-mails; a second
   run sent nothing.
-- Production code promoted. THE LIVE RUNNER IS NOT ON THIS VERSION YET: `MV_LIVE_APPROVED_REF` still names the previous commit until
-  the owner confirms the GitHub settings change. Until then live cancellations are detected (XC1) but no e-mail goes out and refunds are not read.
+- Production code promoted and `MV_LIVE_APPROVED_REF` = `5e37a1d772417387a9d03330896e52dce4c0aa30` (owner confirmed, 2026-11-29 evening).
+  First scheduled live run on it: OK / NOTHING_TO_DO, `followups` DONE, nothing sent.
 - Still manual: cancelling (Hostaway) and refunding (Stripe). A refund without a cancellation is not handled.
