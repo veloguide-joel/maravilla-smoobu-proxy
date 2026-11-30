@@ -523,3 +523,33 @@ and pointed in Squarespace DNS; decide indexing (the guest page has no noindex a
 - Do NOT use Hostaway's own "Linked listings" while the legacy feed is running: the feed's mirrored blocks on the parent are pushed down
   to both children, and unlinking keeps them (tried 2026-11-29; 38 nights had to be reopened by hand). Link in Hostaway only at the
   Airbnb switch, after the feed is gone.
+
+## 2026-11-30 — Legacy-system migration: direct bookings imported, Airbnb pricing prepared
+
+No code change. State of the booking system of record (the PMS) after today:
+
+- **Direct bookings imported.** All upcoming direct bookings from the legacy system were loaded into the PMS
+  through its "Import reservations" CSV (all three automation boxes unticked; a one-row trial first, which sent
+  nothing). Bookings missing an email carry the owners' inbox as a stand-in, to be corrected during clean-up.
+  Re-importing a row with the same external id replaces it, so top-ups are safe.
+- **Stand-ins.** Each home still has the legacy calendar feed; its stand-in reservations sit beside the real
+  ones (same nights). Removing a home's feed with "keep existing reservations" unticked deletes the stand-ins
+  and leaves the real bookings — verified on one home (its feed is now removed; link kept privately).
+  **Do not remove a feed on a home with channel (Airbnb) stays until the channel bookings have arrived.**
+- **Night-by-night check** after the import: 28 of 28 homes identical to the legacy system through July 2028.
+- **Prices.** PMS nightly / weekly / monthly prices match the legacy 2026/27 rates on all 28 homes.
+- **Owner pricing decisions applied in the PMS (all 28 homes):** Airbnb markup 20% (covers the host-only
+  service fee, rounded up); cleaning fee USD 50 on every channel including direct; "suitable for children" and
+  "suitable for infants" ticked (no child equipment amenities). The owner's own two older listings and the TEST
+  listing were not touched.
+- **Consequence for our checkout:** quotes now carry a `fee` line "Cleaning fee" (50). The 10% direct discount
+  applies to accommodation only. **To do before launch:** run a full TEST booking with a fee line through
+  payment; change the "average per night" display so it does not include the fee.
+- **PMS dashboard automation notes:** buttons respond to `element.click()` and to focus + Enter; list pickers
+  need keyboard (Enter, ArrowDown) and load more rows on scroll; "Copy settings to other listings" on Price &
+  fees copies chosen fields to chosen homes (never "Select all" — it includes the owner's own listings);
+  amenities were ticked per home, not bulk-copied.
+- **Remaining for changeover (needs the Airbnb account holder present):** disconnect the legacy system from
+  Airbnb, connect the account to the PMS, map (never import) the 28 listings, confirm channel bookings arrived,
+  remove the remaining feeds, top-up import, two owner blocks, link the two linked-unit groups, re-run the
+  night-by-night check, then disconnect the owner's own channel link. Legacy system stays on as fallback.
