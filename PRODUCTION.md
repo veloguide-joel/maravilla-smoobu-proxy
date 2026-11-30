@@ -553,3 +553,21 @@ No code change. State of the booking system of record (the PMS) after today:
   Airbnb, connect the account to the PMS, map (never import) the 28 listings, confirm channel bookings arrived,
   remove the remaining feeds, top-up import, two owner blocks, link the two linked-unit groups, re-run the
   night-by-night check, then disconnect the owner's own channel link. Legacy system stays on as fallback.
+
+## 2026-11-30 — Book Direct v2 (on e7-test and the catalog preview; NOT in production)
+
+Owner decision: the Book Direct discount is measured against the listing-channel (Airbnb) price, per home.
+
+- `direct-v2` in `lib/direct-pricing.js`; per-home settings at the foot of `lib/direct-policy.js`
+  (20% channel markup on all 28 homes; discount 15%, and 20% on 628374, 628383, 628384, 628385, 628388, 628389).
+  Changing a home's discount = edit that list. The markup there must equal the PMS Airbnb markup.
+- No migration. In a v2 price `standard`/`eligible` are channel-price figures; `pmsTotalMinor`, `markupBps`,
+  `markupMinor` are in the snapshot and the quote fingerprint. Listings without a setting stay on `direct-v1`.
+- Runner: `scripts/mv-pipeline-wiring.mjs` passes `DIRECT_REFERENCE_MARKUP_BPS` from the stored price.
+  **Going live needs:** promote e7-test → production AND move `MV_LIVE_APPROVED_REF` to a commit that
+  contains this change (otherwise the runner cannot reproduce a v2 price and will refuse the booking).
+- Guest site (`mcd-catalog`): crossed-out Airbnb price, "Save N% vs Airbnb", nightly rate without fees.
+- **Do not show this publicly before the Airbnb account is connected to the PMS:** until then Airbnb still
+  shows the plain rate, so "Airbnb price" on our site would be 20% higher than the real one.
+- **Still to do before launch:** one full TEST booking with the cleaning fee and a v2 price through payment,
+  reservation and confirmation; owner to review the preview.
