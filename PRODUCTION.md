@@ -508,3 +508,18 @@ and pointed in Squarespace DNS; decide indexing (the guest page has no noindex a
 - Production code promoted and `MV_LIVE_APPROVED_REF` = `5e37a1d772417387a9d03330896e52dce4c0aa30` (owner confirmed, 2026-11-29 evening).
   First scheduled live run on it: OK / NOTHING_TO_DO, `followups` DONE, nothing sent.
 - Still manual: cancelling (Hostaway) and refunding (Stripe). A refund without a cancellation is not handled.
+
+## 2026-11-29 (night) — linked units block each other for direct bookings (LINK1); calendar facts
+
+- Migration 0036 applied on TEST and LIVE (owner's yes). `booking.listing_links`: Victoria View #201 two-bedroom (628396) -> one-bedroom
+  (628397), studio (628398); Las Vueltas Unit B two-bedroom (628393) -> one-bedroom (628394), studio (628395). A claim on a parent is
+  refused while a child holds overlapping nights and the reverse; siblings do not block each other. Callers answer DATES_CLAIMED.
+  Covers bookings made HERE only. The partner unit still shows as available on the site until Pay (follow-up after launch).
+- Tested against a real local database (`npm run test:db`, file `test/db/link1-linked-listings.test.mjs`). NOTE: the full `test/db`
+  suite has 84 failures that predate this change (schema-pin tests not updated for migrations after 0028) — January clean-up.
+- Calendar facts learned today (read-only review): Hostaway's bookings for the 28 homes are iCal PLACEHOLDERS fed from the legacy
+  channel manager, not real reservations; they matched it night for night for 15 months. Of about 154 upcoming bookings there, only 16
+  are Airbnb; the rest are direct and must be imported into Hostaway before the legacy system is switched off.
+- Do NOT use Hostaway's own "Linked listings" while the legacy feed is running: the feed's mirrored blocks on the parent are pushed down
+  to both children, and unlinking keeps them (tried 2026-11-29; 38 nights had to be reopened by hand). Link in Hostaway only at the
+  Airbnb switch, after the feed is gone.
