@@ -131,7 +131,9 @@ export function createWiring(o) {
     const listings = new Map([[listingId, { currency: lc.currency, timeZone }]]);
     const recCfg = freeze({ accountRef, channelId: CHANNEL_ID, currency: lc.currency, listingId, paymentMethod: PAYMENT_METHOD, refFieldId });
     const env = freeze({ VERCEL_ENV: "development", MV_E7_TEST_PIPELINE_COORDINATOR: "enabled", MV_E7_RESERVATION_WORKER: "enabled", MV_E7_CAPTURE_WORKER: "enabled",
-      MV_E7_RECORDING_WORKER: "enabled", DIRECT_DISCOUNT_BPS: String(first.price.rateBps) });
+      MV_E7_RECORDING_WORKER: "enabled", DIRECT_DISCOUNT_BPS: String(first.price.rateBps),
+      // direct-v2: reproduce the stored price with the stored channel markup (absent on older bookings).
+      ...(Number.isInteger(first.price.markupBps) ? { DIRECT_REFERENCE_MARKUP_BPS: String(first.price.markupBps) } : {}) });
     return { env, clock: Date.now, recordingClock: Date.now, hooks: { afterStep: rebind },
       phases: { reservation: { adapterConfig, listings, executors: proxies.reservation },
         capture: { adapterConfig, listings, executors: proxies.capture, stripeAccountId },

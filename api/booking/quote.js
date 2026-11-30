@@ -142,7 +142,7 @@ export default async function handler(req, res) {
       // --- 7. Book Direct ESTIMATE (D2): derived from the same validated payload; no extra
       //        upstream call, no effect on availability/decision; suppressed (never guessed)
       //        on unknown components, unresolved tax policy or invalid server configuration.
-      const direct = buildDirectEstimate({ priceDetails: pr.json, currency: lc.currency, standardTotal: price.total, env: process.env });
+      const direct = buildDirectEstimate({ priceDetails: pr.json, currency: lc.currency, standardTotal: price.total, env: process.env, listingId: id });
       if (direct.status !== "estimated") console.warn("[booking/quote] direct estimate unavailable", { id, reason: direct.reason });
       return {
         status: 200,
