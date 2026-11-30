@@ -25,8 +25,8 @@ test("V2-DB a direct-v2 price with fee and tax is accepted and read back intact"
   const r = await applyEvent(db.app, intent.id, { type: "PRICE_CONFIRMED", id: `price:${intent.id}`, price: fp.price }, { now: F.at(1), actor: "guest" });
   F.ok(r);
   const row = (await db.owner.query("SELECT standard_total_minor::int s, eligible_minor::int e, discount_minor::int d, final_total_minor::int f, policy_version pv, rate_bps rb, price_snapshot ps FROM booking.intents WHERE id = $1", [intent.id])).rows[0];
-  assert.deepEqual([row.s, row.e, row.d, row.pv, row.rb], [154100, 149100, 22365, "direct-v2", 1500]);
+  assert.deepEqual([row.s, row.e, row.d, row.pv, row.rb], [154100, 154100, 23115, "direct-v2", 1500]);
   assert.equal(row.f, fp.price.finalTotalMinor);
-  assert.deepEqual([row.ps.markupBps, row.ps.markupMinor, row.ps.pmsTotalMinor, row.ps.preTaxTotalMinor], [2000, 24850, 129250, 131735]);
+  assert.deepEqual([row.ps.markupBps, row.ps.markupMinor, row.ps.pmsTotalMinor, row.ps.preTaxTotalMinor, row.ps.feesInDiscountMinor, row.ps.discountFees], [2000, 24850, 129250, 130985, 5000, true]);
   assert.equal(r.intent.price.markupBps, 2000);
 });
