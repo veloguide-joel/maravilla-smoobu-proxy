@@ -571,3 +571,12 @@ Owner decision: the Book Direct discount is measured against the listing-channel
   shows the plain rate, so "Airbnb price" on our site would be 20% higher than the real one.
 - **Still to do before launch:** one full TEST booking with the cleaning fee and a v2 price through payment,
   reservation and confirmation; owner to review the preview.
+
+### 2026-11-30 (later) — discount now covers the cleaning fee
+
+Owner: the fee outside the discount made the saving look smaller than stated on short stays. For the 28 homes the
+rate is taken from the whole channel total (accommodation at the channel price + cleaning fee at face value), so
+crossed-out total and direct total differ by exactly the home's rate. PMS cleaning fee is now USD 55 on all 28
+homes. Per-home `discountFees: true`; stored prices carry `discountFees` / `feesInDiscountMinor`; the runner passes
+`DIRECT_DISCOUNT_FEES`. Verified on e7-test for all 28 homes (fee 55, six homes at 20%). Production still runs
+direct-v1 and is not public.
