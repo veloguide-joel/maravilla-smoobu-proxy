@@ -133,7 +133,7 @@ export function createWiring(o) {
     const env = freeze({ VERCEL_ENV: "development", MV_E7_TEST_PIPELINE_COORDINATOR: "enabled", MV_E7_RESERVATION_WORKER: "enabled", MV_E7_CAPTURE_WORKER: "enabled",
       MV_E7_RECORDING_WORKER: "enabled", DIRECT_DISCOUNT_BPS: String(first.price.rateBps),
       // direct-v2: reproduce the stored price with the stored channel markup (absent on older bookings).
-      ...(Number.isInteger(first.price.markupBps) ? { DIRECT_REFERENCE_MARKUP_BPS: String(first.price.markupBps) } : {}) });
+      ...(Number.isInteger(first.price.markupBps) ? { DIRECT_REFERENCE_MARKUP_BPS: String(first.price.markupBps), DIRECT_DISCOUNT_FEES: first.price.discountFees === true ? "1" : "0" } : {}) });
     return { env, clock: Date.now, recordingClock: Date.now, hooks: { afterStep: rebind },
       phases: { reservation: { adapterConfig, listings, executors: proxies.reservation },
         capture: { adapterConfig, listings, executors: proxies.capture, stripeAccountId },
