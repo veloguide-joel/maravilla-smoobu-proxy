@@ -59,7 +59,7 @@ export function guestCopy(v) {
     case "redirecting": return { title: "Opening the secure payment page…", text: "" };
     case "payWait": return { title: "Checking your payment", text: "You are back from the payment page. We are confirming the result with our system. Please do not pay again. This page updates by itself." };
     case "authorized": case "confirming": return { title: "Your Bucerías stay is almost ready",
-      text: "Payment approved. We are reserving your dates and making a final check, which takes about 2 minutes. Please do not pay again. This page updates by itself, and we email you as soon as it is confirmed." };
+      text: "Payment approved. We are reserving your dates and making a final check. This usually takes less than a minute. Please do not pay again. This page updates by itself, and we email you as soon as it is confirmed." };
     case "finalizing": return { title: "Almost there — finishing your booking", text: "Your payment was received and your dates are reserved. We are finishing the booking now. Please do not pay again. This page updates by itself." };
     case "complete": return { title: "You're going to Bucerías!", text: `Your booking is confirmed and your payment was received.${ref ? ` Booking reference: ${ref}.` : ""} A confirmation email is on its way.` };
     case "terminal": return { title: "This booking was not completed", text: "This booking request is closed. If a payment was not completed, you were not charged. You can start again from the property page." };

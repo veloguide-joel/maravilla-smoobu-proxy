@@ -41,7 +41,7 @@ button.secondary { background: transparent; color: var(--fg); border-color: var(
 .wait-roof { fill: none; stroke: var(--accent); stroke-width: 5; stroke-linejoin: miter; } .wait-wall { fill: var(--bg); stroke: var(--accent); stroke-width: 2; } .wait-door { fill: var(--accent); }
 .wait-palm { fill: none; stroke: var(--brand); stroke-width: 3; stroke-linecap: round; }
 .wait-hull { fill: var(--bg); stroke: var(--brand); stroke-width: 2.5; stroke-linejoin: round; } .wait-canopy { fill: var(--brand); } .wait-post { stroke: var(--brand); stroke-width: 2; }
-.wait-boat { offset-path: path("M30 104 C100 84 150 122 210 100 S290 92 306 88"); offset-rotate: 0deg; offset-distance: 0%; animation: mv-sail 150s linear forwards, mv-bob 2.4s ease-in-out infinite; }
+.wait-boat { offset-path: path("M30 104 C100 84 150 122 210 100 S290 92 306 88"); offset-rotate: 0deg; offset-distance: 0%; animation: mv-sail 45s cubic-bezier(.2,.6,.3,1) forwards, mv-bob 2.4s ease-in-out infinite; }
 .wait[data-arrived="true"] .wait-boat { animation: mv-bob 2.4s ease-in-out infinite; offset-distance: 92%; }
 .wait-labels { display: flex; justify-content: space-between; margin: 2px 0 0; font-size: .8rem; color: var(--muted); }
 @keyframes mv-sail { from { offset-distance: 0%; } to { offset-distance: 84%; } }
