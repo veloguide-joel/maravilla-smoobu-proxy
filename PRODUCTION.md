@@ -664,3 +664,19 @@ direct-v1 and is not public.
   nightly rate on the homes with availability. Checked from the live quote API: every such home quotes exactly half, the night of
   the 20th is back to the normal rate, the channel comparison and the 15% / 20% direct discount are unchanged. Nothing to undo:
   only those dates were changed.
+
+## 2026-12-01 (later): maraVilla site revamp, SEO pass, and backlog
+
+maravillanayarit.com (Squarespace) now points guests at MiCasaDirect:
+- Home page: one Code block in the section "Home 2026" (slug `book-direct-home`); the old banner, old rentals section and "End" section are disabled, not deleted. MiCasaDirect links open in a new tab.
+- Site-wide footer script ("maraVilla book-direct helper"): on every rental page it replaces the Tokeet calendar blocks with a "book direct" card (mapped to `/property/<id>` for 30 pages, the MiCasaDirect front page otherwise), replaces hand-typed prices with a "live rates" link, and opens the announcement bar in a new tab. The Casita Adelaide "Entire House" page is skipped until a whole-house listing exists in Hostaway.
+- Menu: "Book Direct" link added by the owner; "Properties for Sale" spelling fixed.
+- SEO: site description rewritten; own search title and description on 35 unit pages; share image on the home page and banner photos as share images on 43 pages; 18 leftover/duplicate pages hidden from search; 12 test, duplicate or unused pages disabled (all reversible in page settings). Home and building search titles deliberately unchanged.
+- Known follow-ups: privacy policy page is disabled and should return with a footer link; older duplicate building pages are still linked from a few unit pages; for-sale page descriptions are thin.
+
+MiCasaDirect: "Book Stays" in the menu opens the search calendar (booking-ui NB1).
+
+Backlog decided today:
+- Spanish version of MiCasaDirect: language in the URL (`/en`, `/es`), one text file with both languages, EN/ES toggle, hreflang and sitemap entries; language carried into checkout, e-mail and manage page; Spanish listing text kept on our side. Prices stay in USD. Planned for the week of 2026-12-07.
+- Until then: small improvements from guest and family feedback.
+- Next on maraVilla: building pages (Casa Phemilia as the template).
