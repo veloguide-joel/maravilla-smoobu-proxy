@@ -118,6 +118,10 @@ export const RETRY_SCREENS = Object.freeze(["notChecked", "unreadable"]);
 /** screens where "Refresh status" has nothing left to do */
 export const SETTLED_SCREENS = Object.freeze(["complete", "terminal"]);
 /** screens before any payment: there is no status to refresh yet (P7-1b) */
+// EM1 (owner, 2026-12-01): the guest types the email twice. A mistyped address means no confirmation email, so the form does not continue
+// until both entries are the same address (compared without surrounding spaces or letter case).
+export const EMAIL_MISMATCH = "The two email addresses do not match. Please check them.";
+export const emailsMatch = (a, b) => typeof a === "string" && typeof b === "string" && a.trim() !== "" && a.trim().toLowerCase() === b.trim().toLowerCase();
 export const NO_REFRESH_SCREENS = Object.freeze(["create", "details", "pay", "loading", "redirecting"]);
 /** W2: "clear this page" is offered only where something went wrong or stopped; never while paying, waiting or once confirmed */
 export const RESET_SCREENS = Object.freeze(["terminal", "review", "lost", "unreadable", "notChecked", "unexpected"]);
@@ -271,9 +275,13 @@ export async function startApp(doc, win) {
   const form = (id) => new FormData($(id));
   const details = () => { const f = form("mv-details"); return { firstName: String(f.get("firstName")), lastName: String(f.get("lastName")), email: String(f.get("email")), phone: String(f.get("phone") || ""), accepted: $("mv-terms").checked }; };
   $("mv-create").addEventListener("submit", (e) => { e.preventDefault(); if (stay) c.create({ from: stay.from, to: stay.to, guests: stay.guests }); });
-  $("mv-details").addEventListener("submit", (e) => { e.preventDefault(); c.details(details()); });
+  const emailEl = $("mv-details").querySelector('[name="email"]'), confirmEl = $("mv-details").querySelector('[name="emailConfirm"]');
+  const checkEmails = () => { const ok = !confirmEl || emailsMatch(emailEl.value, confirmEl.value); if (confirmEl && typeof confirmEl.setCustomValidity === "function") confirmEl.setCustomValidity(ok || confirmEl.value === "" ? "" : EMAIL_MISMATCH); return ok; };
+  const emailsOk = () => { if (checkEmails()) return true; if (typeof $("mv-details").reportValidity === "function") $("mv-details").reportValidity(); return false; };
+  if (emailEl && confirmEl) { emailEl.addEventListener("input", checkEmails); confirmEl.addEventListener("input", checkEmails); }
+  $("mv-details").addEventListener("submit", (e) => { e.preventDefault(); if (!emailsOk()) return; c.details(details()); });
   $("mv-pay-btn").addEventListener("click", () => c.pay());
-  $("mv-retry-btn").addEventListener("click", () => { if (c.state.retry === "details" && typeof $("mv-details").reportValidity === "function" && !$("mv-details").reportValidity()) return; c.retryUncertain(details()); });
+  $("mv-retry-btn").addEventListener("click", () => { if (c.state.retry === "details" && typeof $("mv-details").reportValidity === "function" && !$("mv-details").reportValidity()) return; if (c.state.retry === "details" && !emailsOk()) return; c.retryUncertain(details()); });
   $("mv-ack-create-btn").addEventListener("click", () => { if (win.confirm("An earlier request may exist. Start a new booking request anyway?")) c.acknowledgeUncertainCreate(); });
   $("mv-refresh").addEventListener("click", () => c.refresh());
   // P4-1b: clear the finished booking from this tab (nothing is sent), then ask for the new stay's price
