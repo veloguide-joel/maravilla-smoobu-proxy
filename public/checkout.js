@@ -55,19 +55,19 @@ export function guestCopy(v) {
     case "create": return { title: "Your stay", text: "Check the details below, then continue to see the total price." };
     case "loading": return { title: "One moment…", text: "" };
     case "details": return { title: "Your details", text: "Review the total, then enter your details. Nothing is charged at this step." };
-    case "pay": return { title: "Ready for payment", text: "Continue to our secure payment page (Stripe) to pay by card. If you have already paid, use Refresh status instead of paying again." };
+    case "pay": return { title: "Ready for payment", text: "Continue to our secure payment page (Stripe) to pay by card." };
     case "redirecting": return { title: "Opening the secure payment page…", text: "" };
     case "payWait": return { title: "Checking your payment", text: "You are back from the payment page. We are confirming the result with our system. Please do not pay again. This page updates by itself." };
-    case "authorized": case "confirming": return { title: "We are confirming your booking",
-      text: "Your payment details were received and we are now confirming the reservation. This usually takes a few minutes. Please do not pay again. This page updates by itself; we also email you when the booking is confirmed." };
-    case "finalizing": return { title: "Payment received — finishing your booking", text: "Your payment was received and the booking is being completed. Please do not pay again. This page updates by itself." };
-    case "complete": return { title: "Your booking is confirmed", text: `Thank you. Your reservation is confirmed and your payment was received.${ref ? ` Booking reference: ${ref}.` : ""} A confirmation email is on its way.` };
+    case "authorized": case "confirming": return { title: "Your Bucerías stay is almost ready",
+      text: "Payment approved. We are reserving your dates and making a final check, which takes about 2 minutes. Please do not pay again. This page updates by itself, and we email you as soon as it is confirmed." };
+    case "finalizing": return { title: "Almost there — finishing your booking", text: "Your payment was received and your dates are reserved. We are finishing the booking now. Please do not pay again. This page updates by itself." };
+    case "complete": return { title: "You're going to Bucerías!", text: `Your booking is confirmed and your payment was received.${ref ? ` Booking reference: ${ref}.` : ""} A confirmation email is on its way.` };
     case "terminal": return { title: "This booking was not completed", text: "This booking request is closed. If a payment was not completed, you were not charged. You can start again from the property page." };
     case "review": return { title: "We need to check this booking", text: `We could not confirm this booking automatically. Please do not pay again. Our team will review it; you can write to ${CANCELLATION_CONTACT} with the support code shown below.` };
     case "lost": return { title: "This page can no longer check this booking", text: `If you completed a payment, you will receive an email from us. If in doubt, write to ${CANCELLATION_CONTACT}.` };
-    case "unreadable": case "notChecked": case "unexpected": return { title: "Status not confirmed", text: "We could not read the current status. Please wait a moment, then use Refresh status." };
+    case "unreadable": case "notChecked": case "unexpected": return { title: "Status not confirmed", text: "We could not read the current status. Please wait a moment, then check again below." };
     case "createUncertain": return { title: "We could not confirm your request", text: "Your request may or may not have reached us. Before starting again, wait a moment so that two requests are not made." };
-    default: return { title: "Status not confirmed", text: "Please use Refresh status." };
+    default: return { title: "Status not confirmed", text: "Please check again below." };
   }
 }
 /** P4-1b: the guest followed a Book now link while this tab still shows an earlier, FINISHED booking (confirmed or closed). Only then
@@ -106,13 +106,49 @@ const longDate = (iso) => { try { return new Intl.DateTimeFormat("en-US", { week
 // P7-1: while a paid booking is being confirmed the page checks by itself; the guest never has to press Refresh status.
 // The server allows 40 status reads per booking per 10 minutes; one read every 30 s stays well inside that, next to the controller's own reads.
 export const AUTO_CHECK = Object.freeze({ intervalMs: 30 * 1000, totalMs: 25 * 60 * 1000 });
+// W2: a booking normally confirms a little over two minutes after payment, so the page looks more often just then (every 15 s between
+// 2 and 3 minutes) and less often afterwards. Reads in any 10 minutes stay at or below 20, as before.
+export const FAST_CHECK = Object.freeze({ fromMs: 120 * 1000, toMs: 180 * 1000, intervalMs: 15 * 1000, afterMs: 40 * 1000 });
+export const autoCheckDelay = (elapsedMs) => (!Number.isFinite(elapsedMs) || elapsedMs < FAST_CHECK.fromMs ? AUTO_CHECK.intervalMs : elapsedMs < FAST_CHECK.toMs ? FAST_CHECK.intervalMs : FAST_CHECK.afterMs);
 export const WAITING_SCREENS = Object.freeze(["payWait", "authorized", "confirming", "finalizing"]);
 /** screens where a read did not succeed; while waiting, the page simply tries again at the next interval */
 export const RETRY_SCREENS = Object.freeze(["notChecked", "unreadable"]);
 /** screens where "Refresh status" has nothing left to do */
 export const SETTLED_SCREENS = Object.freeze(["complete", "terminal"]);
 /** screens before any payment: there is no status to refresh yet (P7-1b) */
-export const NO_REFRESH_SCREENS = Object.freeze(["create", "details", "loading", "redirecting"]);
+export const NO_REFRESH_SCREENS = Object.freeze(["create", "details", "pay", "loading", "redirecting"]);
+/** W2: "clear this page" is offered only where something went wrong or stopped; never while paying, waiting or once confirmed */
+export const RESET_SCREENS = Object.freeze(["terminal", "review", "lost", "unreadable", "notChecked", "unexpected"]);
+/** W2: the journey. Each step is "done" | "now" | "todo"; only what the server has reported is ever ticked. */
+export const JOURNEY_STEPS = Object.freeze(["Payment approved", "Dates reserved", "Final check", "Confirmed"]);
+const STEP_PLAN = Object.freeze({ payWait: 0, authorized: 1, confirming: 2, finalizing: 3, complete: 4 });
+export function journeyFor(screen) {
+  if (!Object.prototype.hasOwnProperty.call(STEP_PLAN, screen)) return null;
+  const now = STEP_PLAN[screen];
+  return Object.freeze(JOURNEY_STEPS.map((label, i) => Object.freeze({ label, state: i < now ? "done" : i === now ? "now" : "todo" })));
+}
+/** W2: what the guest saved against the Airbnb total, taxes included (the discount line plus the tax that was not charged on it). -> minor units | null */
+export function savingOf(price) {
+  if (!price || !Array.isArray(price.lines) || !Number.isSafeInteger(price.totalMinor)) return null;
+  const d = price.lines.find((l) => l && typeof l.label === "string" && /^Book Direct discount\b.*Airbnb/.test(l.label) && Number.isSafeInteger(l.amountMinor) && l.amountMinor < 0);
+  if (!d) return null;
+  const tax = price.lines.filter((l) => l && l.label === "Taxes" && Number.isSafeInteger(l.amountMinor)).reduce((n, l) => n + l.amountMinor, 0);
+  const preTax = price.totalMinor - tax;
+  if (!(preTax > 0) || tax < 0) return null;
+  return Math.round(-d.amountMinor * (price.totalMinor / preTax));
+}
+/** W2: shown one at a time while the guest waits. Every line is from our own Bucerías guide. */
+export const WAIT_TIPS = Object.freeze([
+  ["The beach", "One long, wide sandy beach on the bay. The water is generally calm: good for swimming, paddleboarding and long walks."],
+  ["Sunsets", "Sunsets over the bay are the daily event."],
+  ["Getting here", "Fly into Puerto Vallarta (PVR). Bucerías is roughly half an hour north of the airport by road."],
+  ["Getting around", "Most things are a walk away. Taxis are easy to find, and local buses run to the neighbouring towns."],
+  ["The town", "The centro has the plaza, the church and the market stalls. Across the footbridge is the Zona Dorada, with galleries, cafés and restaurants."],
+  ["Whale season", "December to March, humpback whales come into Banderas Bay and can often be seen from shore."],
+  ["Good to know", "The currency is the Mexican peso. Cards are widely accepted, but small shops, taxis and market stalls prefer cash."],
+  ["Ask us", "We live here, and we are glad to suggest where to eat and what to do for your dates."]
+].map((t) => Object.freeze(t)));
+export const TIP_MS = 20 * 1000;
 /**
  * What the waiting area shows. waiting = a waiting screen was seen and nothing has settled since; startedAt = when waiting began.
  * -> { mode: "off" | "auto" | "paused", again: boolean }   auto: animation + automatic reads; paused: the time budget is used up
@@ -123,7 +159,7 @@ export function autoCheckPlan({ screen, waiting, startedAt, now }) {
   return Object.freeze({ mode: "auto", again: true });
 }
 export const WAIT_TEXT = Object.freeze({
-  auto: "We are checking automatically. You can keep this page open or close it: we will email your confirmation either way.",
+  auto: "You can keep this page open or close it: we will email your confirmation either way.",
   paused: "This is taking longer than usual. Your booking is still being processed and we will email you. You can also check again below."
 });
 
@@ -152,6 +188,8 @@ export async function startApp(doc, win) {
   const stayLine = stay ? `${stay.name || `Property ${stay.listingId}`} · ${longDate(stay.from)} to ${longDate(stay.to)} · ${stay.nights} night${stay.nights === 1 ? "" : "s"} · ${stay.guests} guest${stay.guests === 1 ? "" : "s"}` : "";
   let announced = null; let autoStarted = false; let ctl = null; let lastScreen = null;
   let waiting = false; let waitStartedAt = null; let autoTimer = null;   // P7-1 automatic checking
+  let tipTimer = null; let tipAt = 0;                                    // W2 "while you wait"
+  const showTip = () => { const t = WAIT_TIPS[tipAt % WAIT_TIPS.length]; $("mv-tip-title").textContent = t[0]; $("mv-tip-text").textContent = t[1]; };
   const ui = {
     render(v) {
       const c = guestCopy(v);
@@ -174,7 +212,7 @@ export async function startApp(doc, win) {
       show("mv-create", v.screen === "create" && !!stay && !isUnbookable(v.notice)); show("mv-details", v.screen === "details"); show("mv-pay", v.screen === "pay" || (v.retry === "details" && v.canPay));
       show("mv-policy", ["create", "details", "pay"].includes(v.screen) && !noStay);
       show("mv-ack-create", v.screen === "createUncertain");
-      show("mv-reset", !["create", "loading", "redirecting", "createUncertain"].includes(v.screen));
+      // (the reset zone is decided below, once the waiting plan is known)
       const rb = $("mv-retry-btn"); rb.hidden = v.retry !== "details"; rb.textContent = v.retry === "details" ? "Send my details again" : "";
       $("mv-terms-label").textContent = v.termsVersion ? `I have read and accept the cancellation policy above and the booking terms (version ${v.termsVersion}).` : "Booking is not available right now.";
       $("mv-terms").disabled = !v.termsVersion;
@@ -188,9 +226,27 @@ export async function startApp(doc, win) {
       const plan = autoCheckPlan({ screen: v.screen, waiting, startedAt: waitStartedAt, now: Date.now() });
       if (plan.mode !== "auto" && autoTimer !== null) { win.clearTimeout(autoTimer); autoTimer = null; }
       if (plan.again && autoTimer === null && !v.busy && !v.polling && ctl) {
-        autoTimer = win.setTimeout(() => { autoTimer = null; if (ctl && !ctl.state.busy) ctl.refresh(); }, AUTO_CHECK.intervalMs);
+        autoTimer = win.setTimeout(() => { autoTimer = null; if (ctl && !ctl.state.busy) ctl.refresh(); }, autoCheckDelay(Date.now() - waitStartedAt));
       }
-      show("mv-wait", plan.mode === "auto");
+      // W2: the journey (boat, steps, saving, tips), the arrival and the site navigation
+      const done = v.screen === "complete";
+      const steps = journeyFor(v.screen);
+      show("mv-wait", plan.mode === "auto" || done); $("mv-wait").dataset.arrived = done ? "true" : "false";
+      const ol = $("mv-steps"); ol.replaceChildren();
+      if (steps && (plan.mode === "auto" || done)) for (const st of steps) { const li = doc.createElement("li"); li.textContent = st.label; li.dataset.state = st.state; if (st.state === "now") li.setAttribute("aria-current", "step"); ol.append(li); }
+      show("mv-steps", ol.childElementCount > 0);
+      const badge = done ? "Confirmed" : plan.mode === "auto" ? "Booking in progress" : "";
+      $("mv-badge").textContent = badge; $("mv-badge").dataset.done = done ? "true" : "false"; show("mv-badge", !!badge);
+      const saved = (plan.mode === "auto" || done) && v.price ? savingOf(v.price) : null;
+      $("mv-saved").textContent = saved ? `You saved ${formatMoney(saved, v.price.currency)} by booking direct instead of Airbnb.` : ""; show("mv-saved", !!saved);
+      const tips = plan.mode === "auto" && v.screen !== "payWait";
+      if (tips && tipTimer === null) { showTip(); tipTimer = win.setInterval(() => { tipAt += 1; showTip(); }, TIP_MS); }
+      if (!tips && tipTimer !== null) { win.clearInterval(tipTimer); tipTimer = null; }
+      show("mv-tip", tips);
+      const ref = BOOKING_REF_RE.test(c.text) ? BOOKING_REF_RE.exec(c.text)[1] : null;
+      $("mv-done-manage").setAttribute("href", ref ? `manage.html#${ref}` : "manage.html"); show("mv-done", done);
+      show("mv-nav", plan.mode !== "off" || SETTLED_SCREENS.includes(v.screen) || RESET_SCREENS.includes(v.screen)); show("mv-brand-note", $("mv-nav").hidden);
+      show("mv-reset", RESET_SCREENS.includes(v.screen) || plan.mode === "paused");
       $("mv-refresh").hidden = (!v.canRefresh && !v.busy) || plan.mode === "auto" || SETTLED_SCREENS.includes(v.screen) || NO_REFRESH_SCREENS.includes(v.screen);
       const refreshOffered = !$("mv-refresh").hidden;
       $("mv-polling").textContent = plan.mode === "auto" ? WAIT_TEXT.auto : plan.mode === "paused" ? WAIT_TEXT.paused

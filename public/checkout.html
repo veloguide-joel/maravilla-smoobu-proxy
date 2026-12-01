@@ -11,16 +11,16 @@
 <script type="module" src="checkout.js"></script>
 </head>
 <body>
-<header class="brand"><span class="brand-id"><svg class="brand-mark" viewBox="0 0 120 70" aria-hidden="true" focusable="false"><defs><clipPath id="mv-roof"><rect x="0" y="0" width="120" height="52"/></clipPath></defs><polyline class="brand-roof" clip-path="url(#mv-roof)" points="-6,66 40,10 60,34 80,10 126,66"/><path class="brand-wave" d="M22 58 C 38 43, 56 43, 71 50 C 85 57, 98 56, 111 49 C 100 64, 83 68, 67 60 C 52 52, 38 50, 22 58 Z"/></svg><span class="brand-name">MiCasa<span>Direct</span></span></span><span class="brand-note">Secure checkout</span></header>
+<header class="brand"><a class="brand-id" href="https://www.micasadirect.com/" aria-label="MiCasaDirect home"><svg class="brand-mark" viewBox="0 0 120 70" aria-hidden="true" focusable="false"><defs><clipPath id="mv-roof"><rect x="0" y="0" width="120" height="52"/></clipPath></defs><polyline class="brand-roof" clip-path="url(#mv-roof)" points="-6,66 40,10 60,34 80,10 126,66"/><path class="brand-wave" d="M22 58 C 38 43, 56 43, 71 50 C 85 57, 98 56, 111 49 C 100 64, 83 68, 67 60 C 52 52, 38 50, 22 58 Z"/></svg><span class="brand-name" translate="no">MiCasa<span>Direct</span></span></a><span id="mv-brand-note" class="brand-note">Secure checkout</span><nav id="mv-nav" class="site-nav" aria-label="MiCasaDirect" hidden><a href="https://www.micasadirect.com/">Stays</a><a href="https://www.micasadirect.com/guides/bucerias">Bucerías guide</a><a href="manage.html">Manage booking</a><a href="https://www.micasadirect.com/contact">Contact</a></nav></header>
 <p id="mv-test-banner" class="banner" role="note" hidden><strong>Test environment.</strong> No real booking is made and no real card is charged.</p>
 <main id="mv-app">
+  <p id="mv-badge" class="badge" hidden></p>
   <h1 id="mv-title" tabindex="-1">One moment…</h1>
   <p id="mv-text"></p>
-  <p id="mv-stay" class="stay" hidden></p>
+  <p id="mv-stay" class="stay" translate="no" hidden></p>
   <p id="mv-notice" class="notice" hidden></p>
   <p id="mv-diag" class="diag" hidden></p>
   <p id="mv-announce" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></p>
-  <ul id="mv-price" class="price"></ul>
 
   <div id="mv-new" hidden>
     <button type="button" id="mv-new-btn">Book this new stay</button>
@@ -56,15 +56,23 @@
   <p><button type="button" id="mv-retry-btn" class="secondary" hidden></button></p>
 
   <div id="mv-wait" class="wait" aria-hidden="true" hidden>
-    <svg class="wait-art" viewBox="0 0 320 96" width="320" height="96" focusable="false">
-      <path class="wait-route" d="M24 70 Q160 -6 290 62" fill="none"/>
-      <circle class="wait-from" cx="24" cy="70" r="4"/>
-      <path class="wait-pin" d="M290 40c-6.6 0-12 5.3-12 11.8 0 8.6 12 20.2 12 20.2s12-11.6 12-20.2C302 45.3 296.6 40 290 40zm0 16.4a4.6 4.6 0 1 1 0-9.2 4.6 4.6 0 0 1 0 9.2z"/>
-      <g class="wait-plane"><path d="M-12 0C-12-1.6-8-2-4-2L6-2C10-2 13-1 13 0C13 1 10 2 6 2L-4 2C-8 2-12 1.6-12 0Z"/><path d="M-1-2L-6-11L-3-11L5-2Z"/><path d="M-1 2L-6 11L-3 11L5 2Z"/><path d="M-9-2L-12-6L-10-6L-6-2Z"/><path d="M-9 2L-12 6L-10 6L-6 2Z"/></g>
+    <svg class="wait-art" viewBox="0 0 360 132" width="360" height="132" focusable="false">
+      <path class="wait-hills" d="M0 74 C40 50 70 46 104 60 C130 44 168 40 204 58 C236 48 262 52 286 66 L286 78 L0 78 Z"/>
+      <rect class="wait-sea" x="0" y="76" width="360" height="56" rx="10"/>
+      <path class="wait-ripple" d="M18 96 q10 -6 20 0 t20 0 M150 116 q10 -6 20 0 t20 0 M232 98 q10 -6 20 0 t20 0" fill="none"/>
+      <path class="wait-route" d="M30 104 C100 84 150 122 210 100 S290 92 306 88" fill="none"/>
+      <circle class="wait-from" cx="30" cy="104" r="4"/>
+      <g class="wait-home"><path class="wait-palm" d="M338 84 L340 52 M340 52 q-12 -8 -20 0 M340 52 q-4 -14 -16 -12 M340 52 q8 -12 18 -6 M340 52 q12 -4 16 6"/><path class="wait-roof" d="M296 66 L318 46 L340 66"/><path class="wait-wall" d="M302 66 L302 88 L334 88 L334 66 Z"/><path class="wait-door" d="M314 88 L314 76 a4 4 0 0 1 8 0 L322 88 Z"/></g>
+      <g class="wait-boat"><path class="wait-hull" d="M-26 0 L26 0 L18 12 L-20 12 Z"/><path class="wait-canopy" d="M-17 -18 L16 -18 L18 -13 L-19 -13 Z"/><path class="wait-post" d="M-14 -13 L-14 0 M13 -13 L13 0"/></g>
     </svg>
     <p class="wait-labels"><span>Your booking</span><span>Bucerías</span></p>
   </div>
   <p id="mv-polling" class="muted"></p>
+  <ol id="mv-steps" class="steps" hidden></ol>
+  <p id="mv-saved" class="saved" hidden></p>
+  <aside id="mv-tip" class="tip" aria-label="While you wait" hidden><span class="tip-kicker">While you wait</span><strong id="mv-tip-title"></strong><span id="mv-tip-text"></span></aside>
+  <p id="mv-done" class="done" hidden><a id="mv-done-manage" class="cta" href="manage.html">View my booking</a><a class="cta cta-2" href="https://www.micasadirect.com/guides/bucerias">Explore the Bucerías guide</a><a class="cta cta-2" href="https://www.micasadirect.com/">Back to MiCasaDirect</a></p>
+  <ul id="mv-price" class="price"></ul>
   <p class="actions"><button type="button" id="mv-refresh" hidden>Refresh status</button></p>
 
   <section id="mv-reset" class="reset-zone" aria-label="Clear this page" hidden>
