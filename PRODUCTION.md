@@ -608,3 +608,30 @@ direct-v1 and is not public.
 - **Full TEST booking with a fee line and a v2 price: passed** (runner at `516cb8b`): reservation created, payment captured,
   booking recorded as confirmed; total 298.27 (240 + 50 fee, 15% off the channel total, 51.77 tax). The confirmation was held
   because the owner used a real address (out-of-scope rule, as designed). This closes the "still to do before launch" TEST item.
+
+## 2026-12-01 — LIVE: guest site public, payments on, faster confirmation
+
+- **Guest site live** at `www.micasadirect.com` (apex redirects). booking-ui `main` = the reviewed catalogue branch; both domains on
+  the booking-ui Vercel project; DNS at the registrar: `A @ 216.150.1.1`, `CNAME www` to the Vercel target. Still **noindex**
+  (page metas and a site-wide `X-Robots-Tag` header in `vercel.json`): remove both when the owner says.
+- **Payments ON**: `MV_CHECKOUT_LIVE_ACTIVATION` set on Production; `/api/checkout/config` reports live. To stop: remove it and redeploy.
+- **First live booking on direct-v2 with a fee line passed** (owner, real card): reservation, capture, record, confirmation e-mail,
+  nights blocked. To be cancelled in the PMS and refunded by the owner.
+- **`production` = e7-test `812c6d0`.** `MV_LIVE_APPROVED_REF` is still `33420e2` (runner code is identical for the 28 homes; the later
+  commits are the TEST-listing setting, the checkout page and notes). Move it at the next runner change.
+- **FAST1 (workflow on `main` only, PRs #317-#321):** the scheduled LIVE job makes its pass, then watches for about 14 minutes: a
+  read-only status look every 5 s, and the same pipeline script runs at once when a paid booking is in flight (a queued e-mail alone:
+  once a minute; a full pass at least every 5 minutes). The next scheduled job queues behind it. Manual runs: input `watch`.
+  Measured on TEST: reservation created about 10 s after payment, confirmed in a little over 2 minutes.
+  **Depends on free Actions minutes for public repositories**: before the repositories go private, replace it with a dispatch on
+  payment (needs a token the owner creates) or another host.
+- **Why not faster:** the PMS create reply does not echo our booking reference, so the reservation worker takes the
+  `CREATE_REF_NOT_ECHOED` path and waits `FRESH_AFTER_DISPATCH_MS` (2 minutes; the database enforces the same rule) before the
+  read-back proof. Next job: get the reference echoed at create (or an equally strong immediate proof) so capture can follow at once.
+  Do not simply shorten the wait.
+- **W2 checkout page (#320, live):** journey animation timed to the wait, steps from server-reported screens, saving against the
+  channel total (tax included), tips from our own guide, arrival screen with View my booking, site navigation; no Refresh / reset
+  controls on the happy path (reset only on problem screens or after the 25-minute pause). Status reads: 30 s, 15 s between minutes
+  2 and 3, then 40 s (at most 20 per 10 minutes).
+- **Open:** two owner blocks keep the legacy feed on 628376 and 628391 (feed ends 2026-12-16); share preview title and image;
+  do-not-translate home names on the guest site; remove noindex; old TEST confirmations stay queued on TEST (held by design).
