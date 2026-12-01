@@ -635,3 +635,20 @@ direct-v1 and is not public.
   2 and 3, then 40 s (at most 20 per 10 minutes).
 - **Open:** two owner blocks keep the legacy feed on 628376 and 628391 (feed ends 2026-12-16); share preview title and image;
   do-not-translate home names on the guest site; remove noindex; old TEST confirmations stay queued on TEST (held by design).
+
+### 2026-12-01 (afternoon) — W3 live: confirmation in about half a minute
+
+- **W3 (#322):** in the step after the create, and only within 45 s of it, the reservation worker makes ONE by-id read of the
+  reservation id recorded on the settled create row (executors bound to that id, `reservation-recovery` factory). A complete
+  "created" match for the booking's plan, including our ref, applies the create outcome as on the ordinary created path; anything
+  else changes nothing and the fresh by-ref + by-id reads decide after `FRESH_AFTER_DISPATCH_MS`, as before. No migration.
+  Actions: `CREATE_REF_NOT_ECHOED:COMPLETED_BY_ID_READ`, `WAIT:COMPLETION_READ_NOT_PROVEN`.
+- **Proven on TEST against the real PMS:** one pass did create 1 / capture 1 / record 1 and sent the confirmation; the owner timed
+  about 28 s from payment to the confirmed page.
+- **Live:** `production` = `058097a`; **`MV_LIVE_APPROVED_REF` = `058097a`** (owner passkey); the next scheduled runner passed the
+  approved-commit gate and is watching. Checkout page: status reads every 8 s for the first 40 s (#323), wording "usually takes
+  less than a minute" and a 45 s boat (#324).
+- **Guest site live (booking-ui `main`):** compact hero search driving the one real search, "Book Stays" in the menu, Open Graph
+  title / description / 1200x630 share image. Still noindex.
+- DB test note: `test/db` suites need a local Postgres (`service postgresql start`) and `npm ci`; compare failures against an
+  unchanged worktree, several older suites fail on both.
