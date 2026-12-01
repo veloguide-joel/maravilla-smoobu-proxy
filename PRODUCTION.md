@@ -596,3 +596,15 @@ direct-v1 and is not public.
 - Still to do: owner disconnects his own Airbnb account from Hostaway; friend's Airbnb test booking;
   TEST-system booking with a test card; then, on the owner's word, domain, live payments, real-card test.
 - Payments remain OFF. Guest site remains preview-only and noindex.
+
+### 2026-12-01 (later) — channel and TEST proofs
+
+- Channel round trip proven: a booking made on Airbnb blocked the home on our calendar within about a minute, and its
+  cancellation freed the nights again within about a minute.
+- Channel prices checked against a real Airbnb quote: 20% markup, the PMS weekly discount, cleaning fee and 21% tax all agree
+  (difference of about a dollar from the channel's whole-dollar nightly rounding).
+- Guest site preview (`mcd-catalog`): Airbnb total and direct total are shown with taxes included.
+- The pilot TEST listing follows the standard direct-v2 rule (#316) so TEST bookings use the v2 price path.
+- **Full TEST booking with a fee line and a v2 price: passed** (runner at `516cb8b`): reservation created, payment captured,
+  booking recorded as confirmed; total 298.27 (240 + 50 fee, 15% off the channel total, 51.77 tax). The confirmation was held
+  because the owner used a real address (out-of-scope rule, as designed). This closes the "still to do before launch" TEST item.
