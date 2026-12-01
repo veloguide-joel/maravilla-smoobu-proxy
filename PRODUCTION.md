@@ -652,3 +652,15 @@ direct-v1 and is not public.
   title / description / 1200x630 share image. Still noindex.
 - DB test note: `test/db` suites need a local Postgres (`service postgresql start`) and `npm ci`; compare failures against an
   unchanged worktree, several older suites fail on both.
+
+### 2026-12-01 (later) — open to search engines; December promotion
+
+- **Guest site open to search engines** (owner go): page noindex tags and the site-wide `X-Robots-Tag` header removed on booking-ui
+  `main`; `sitemap.xml` (home, guide, about pages, contact, 28 property URLs) and `robots.txt` with the sitemap. The manage page and
+  the hosts page stay `noindex` (hosts: earlier owner decision; ask before listing it). Home names carry `translate="no"`.
+  Checkout pages on `book.` stay `noindex`. **Still to do:** add the site to Search Console (ownership check needs a DNS record
+  or a tag, with the owner) and submit the sitemap; planned with the Search Console review on Thursday.
+- **December promotion (entered in the PMS from another session, owner's instruction):** open nights 1-19 December at half the
+  nightly rate on the homes with availability. Checked from the live quote API: every such home quotes exactly half, the night of
+  the 20th is back to the normal rate, the channel comparison and the 15% / 20% direct discount are unchanged. Nothing to undo:
+  only those dates were changed.
