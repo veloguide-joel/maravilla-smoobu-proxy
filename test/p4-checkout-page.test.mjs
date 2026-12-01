@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { FAST_CHECK, autoCheckDelay, journeyFor, savingOf, RESET_SCREENS, WAIT_TIPS, AUTO_CHECK, WAITING_SCREENS, RETRY_SCREENS, SETTLED_SCREENS, WAIT_TEXT, autoCheckPlan, RETURN_NOTICES, showsSupportCode, UNBOOKABLE_CODES, UNBOOKABLE_TEXT, isUnbookable, guestNoticeFor, GUEST_REFUSALS, offerNewStay, FINISHED_SCREENS, parseStayQuery, guestCopy, guestNotice, readCheckoutConfig, CANCELLATION_POLICY, CANCELLATION_CONTACT, BRAND, RETURN_HINTS, CONFIG_PATH } from "../public/checkout.js";
+import { CHECK_STEPS, CHECK_AFTER_MS, autoCheckDelay, journeyFor, savingOf, RESET_SCREENS, WAIT_TIPS, AUTO_CHECK, WAITING_SCREENS, RETRY_SCREENS, SETTLED_SCREENS, WAIT_TEXT, autoCheckPlan, RETURN_NOTICES, showsSupportCode, UNBOOKABLE_CODES, UNBOOKABLE_TEXT, isUnbookable, guestNoticeFor, GUEST_REFUSALS, offerNewStay, FINISHED_SCREENS, parseStayQuery, guestCopy, guestNotice, readCheckoutConfig, CANCELLATION_POLICY, CANCELLATION_CONTACT, BRAND, RETURN_HINTS, CONFIG_PATH } from "../public/checkout.js";
 import { renderBookingConfirmationV2, BRAND_V2, CANCELLATION_CONTACT as EMAIL_CONTACT } from "../lib/checkout/booking-confirmation-copy.js";
 import { createCheckoutConfigHandler } from "../lib/checkout/checkout-config-http.js";
 import { ENV_OK } from "./e5a-fixtures.mjs";
@@ -152,11 +152,12 @@ test("P7-1: while a paid booking is being confirmed the page checks by itself (i
   const js = readFileSync(new URL("../public/checkout.js", import.meta.url), "utf8");
   assert.ok(js.includes('plan.mode === "auto" || SETTLED_SCREENS.includes(v.screen) || NO_REFRESH_SCREENS.includes(v.screen);'), "no Refresh button while checking, once settled, or before any payment");
   assert.ok(js.includes('NO_REFRESH_SCREENS = Object.freeze(["create", "details", "pay", "loading", "redirecting"])'));
-  // W2: more often around the time a booking normally confirms, never more than 20 reads in any 10 minutes
-  assert.deepEqual([autoCheckDelay(0), autoCheckDelay(119_999), autoCheckDelay(120_000), autoCheckDelay(179_999), autoCheckDelay(180_000), autoCheckDelay(NaN)], [30_000, 30_000, 15_000, 15_000, 40_000, 30_000]);
+  // W3: often at first (a booking normally confirms within about half a minute), never more than 20 reads in any 10 minutes
+  assert.deepEqual([autoCheckDelay(0), autoCheckDelay(39_999), autoCheckDelay(40_000), autoCheckDelay(119_999), autoCheckDelay(120_000), autoCheckDelay(180_000), autoCheckDelay(NaN), autoCheckDelay(-1)],
+    [8_000, 8_000, 20_000, 20_000, 30_000, 60_000, 30_000, 30_000]);
   const reads = []; for (let t = 0; t < 1_500_000;) { t += autoCheckDelay(t); reads.push(t); }
-  for (let w = 0; w < 900_000; w += 5_000) assert.ok(reads.filter((t) => t > w && t <= w + 600_000).length <= 20, `window from ${w}`);
-  assert.ok(FAST_CHECK.intervalMs >= 15_000);
+  for (let w = 0; w < 900_000; w += 4_000) assert.ok(reads.filter((t) => t > w && t <= w + 600_000).length <= 20, `window from ${w}`);
+  assert.ok(CHECK_STEPS.every(([, every]) => every >= 8_000) && CHECK_AFTER_MS >= 60_000);
   assert.ok(js.includes("if (ctl && !ctl.state.busy) ctl.refresh();"));
   assert.ok(js.includes("win.clearTimeout(autoTimer)"));
 });

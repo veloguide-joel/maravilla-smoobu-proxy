@@ -106,10 +106,12 @@ const longDate = (iso) => { try { return new Intl.DateTimeFormat("en-US", { week
 // P7-1: while a paid booking is being confirmed the page checks by itself; the guest never has to press Refresh status.
 // The server allows 40 status reads per booking per 10 minutes; one read every 30 s stays well inside that, next to the controller's own reads.
 export const AUTO_CHECK = Object.freeze({ intervalMs: 30 * 1000, totalMs: 25 * 60 * 1000 });
-// W2: a booking normally confirms a little over two minutes after payment, so the page looks more often just then (every 15 s between
-// 2 and 3 minutes) and less often afterwards. Reads in any 10 minutes stay at or below 20, as before.
-export const FAST_CHECK = Object.freeze({ fromMs: 120 * 1000, toMs: 180 * 1000, intervalMs: 15 * 1000, afterMs: 40 * 1000 });
-export const autoCheckDelay = (elapsedMs) => (!Number.isFinite(elapsedMs) || elapsedMs < FAST_CHECK.fromMs ? AUTO_CHECK.intervalMs : elapsedMs < FAST_CHECK.toMs ? FAST_CHECK.intervalMs : FAST_CHECK.afterMs);
+// W3: a booking now normally confirms within about half a minute of payment, so the page looks often at first and then eases off:
+// every 8 s for the first 40 s, every 20 s to 2 minutes, every 30 s to 3 minutes, then once a minute. Reads in any 10 minutes stay
+// at or below 20, as before (the server allows 40 per booking; the controller may use up to 24 right after the payment page).
+export const CHECK_STEPS = Object.freeze([[40 * 1000, 8 * 1000], [120 * 1000, 20 * 1000], [180 * 1000, 30 * 1000]].map((x) => Object.freeze(x)));
+export const CHECK_AFTER_MS = 60 * 1000;
+export const autoCheckDelay = (elapsedMs) => { if (!Number.isFinite(elapsedMs) || elapsedMs < 0) return AUTO_CHECK.intervalMs; const st = CHECK_STEPS.find(([until]) => elapsedMs < until); return st ? st[1] : CHECK_AFTER_MS; };
 export const WAITING_SCREENS = Object.freeze(["payWait", "authorized", "confirming", "finalizing"]);
 /** screens where a read did not succeed; while waiting, the page simply tries again at the next interval */
 export const RETRY_SCREENS = Object.freeze(["notChecked", "unreadable"]);
