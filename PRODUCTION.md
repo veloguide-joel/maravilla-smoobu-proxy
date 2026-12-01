@@ -580,3 +580,19 @@ crossed-out total and direct total differ by exactly the home's rate. PMS cleani
 homes. Per-home `discountFees: true`; stored prices carry `discountFees` / `feesInDiscountMinor`; the runner passes
 `DIRECT_DISCOUNT_FEES`. Verified on e7-test for all 28 homes (fee 55, six homes at 20%). Production still runs
 direct-v1 and is not public.
+
+## 2026-12-01 — Airbnb moved from Tokeet to Hostaway
+
+- Tokeet's access to the host Airbnb account was removed; the account is now connected to Hostaway.
+- All 28 Airbnb listings are mapped to their Hostaway listings (mapped, not imported). One extra,
+  unused-looking Airbnb listing was left unmapped pending the owner's answer.
+- Every Airbnb booking arrived in Hostaway as a real Airbnb reservation.
+- Linked listings set in Hostaway: 628394 and 628395 under 628393; 628397 and 628398 under 628396.
+- The temporary Tokeet calendar feed has been removed from 26 of the 28 homes. It remains on
+  628376 and 628391 only, because each carries an owner block that exists only in that feed.
+  Next: enter those two owner blocks in Hostaway by hand, then remove the last two feeds.
+- Night-by-night check after the removals: all 28 homes match the Tokeet calendar of 2026-11-30.
+  The only difference is 628396 now correctly blocked for a stay booked on its studio (linked unit).
+- Still to do: owner disconnects his own Airbnb account from Hostaway; friend's Airbnb test booking;
+  TEST-system booking with a test card; then, on the owner's word, domain, live payments, real-card test.
+- Payments remain OFF. Guest site remains preview-only and noindex.
