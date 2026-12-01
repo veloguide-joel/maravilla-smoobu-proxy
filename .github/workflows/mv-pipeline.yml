@@ -105,7 +105,7 @@ jobs:
           MV_PIPELINE_HOSTAWAY_TOKEN: ${{ (inputs.mode || 'live') == 'live' && secrets.MV_LIVE_HOSTAWAY_TOKEN || secrets.E7_HOSTAWAY_TOKEN }}
           MV_PIPELINE_RESEND_KEY: ${{ (inputs.mode || 'live') == 'live' && secrets.MV_LIVE_RESEND_KEY || secrets.E7_RESEND_TEST_KEY }}
           MV_PIPELINE_DATABASE_URL: ${{ (inputs.mode || 'live') == 'live' && secrets.MV_LIVE_BOOKING_DATABASE_URL || secrets.E7_DEV_BOOKING_DATABASE_URL }}
-          MV_WATCH: ${{ inputs.watch == true }}   # step 1: manual runs only; the schedule is switched over after the TEST proof
+          MV_WATCH: ${{ github.event_name == 'schedule' || inputs.watch == true }}
         # FAST1 (owner 2026-12-01: "much much faster"). The scheduled job used to make ONE pass every 5-10 minutes, so a guest waited
         # 10-20 minutes for a confirmation. It now makes its normal pass and then WATCHES for about 11 minutes: every 5 seconds a
         # read-only status look (no lock, no provider call); when a paid booking or a queued confirmation is waiting, the SAME pipeline
