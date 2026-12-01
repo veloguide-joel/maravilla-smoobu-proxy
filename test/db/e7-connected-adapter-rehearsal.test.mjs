@@ -388,6 +388,27 @@ test("A. fresh USD booking: reservation → capture → recording, ALL provider 
   console.log(`# A transport requests: ${JSON.stringify([...L.t.h, ...L.t.s])}`);
 });
 
+test("B-W3. missing ref echo, quick completion: the NEXT reservation step uses the reservation-recovery factory BOUND to the recorded id, makes ONE by-id GET through the real adapter and confirms; no retrieve operation row, no by-ref read, no second create", async () => {
+  const w = world(); w.mode.create = "noEcho"; const bk = await authorizedBooking(w); const L = lane(w, bk);
+  await L.R();
+  const r2 = await L.R();
+  assert.ok(r2.actions.includes("CREATE_REF_NOT_ECHOED:READS_REQUIRED"), JSON.stringify(r2.actions));
+  const rid = String([...w.res.keys()][0]);
+  assert.equal(String((await opsOf(bk.id, "hostaway.create_reservation"))[0].result_ref), rid);
+  const h0 = L.t.h.length;
+  L.clk.t += 2 * SEC;
+  const r3 = await L.R();
+  assert.ok(r3.actions.includes("CREATE_REF_NOT_ECHOED:COMPLETED_BY_ID_READ") && r3.actions.includes("RESERVATION_SUCCEEDED->reservation_confirmed"), JSON.stringify(r3.actions));
+  assert.deepEqual(L.factories.at(-1), { phase: "reservation-recovery", reservationId: rid }, "the read went through executors bound to the RECORDED id");
+  const sent = L.t.h.slice(h0);
+  assert.deepEqual(sent.filter((x) => /\/reservations\/\d+$/.test(x)), [`GET /v1/reservations/${rid}`], JSON.stringify(sent));
+  assert.ok(!sent.some((x) => x.startsWith("POST")), "no write in the completing step");
+  const i = await loadIntent(db.app, bk.id);
+  assert.deepEqual([i.status, String(i.reservation.reservationId)], ["reservation_confirmed", rid]);
+  assert.equal((await opsOf(bk.id, "hostaway.create_reservation")).length, 1, "one create row, never a second");
+  assert.ok((await opsOf(bk.id, "hostaway.retrieve_reservation")).every((o) => o.state !== "succeeded" || String(o.payload.reservationId) === rid));
+});
+
 test("B. missing ref echo: create returns the qualifying no-echo shape → accepted worker records result_ref + recovery reads → §9.2a candidate (intent id still NULL) → reservation-recovery factory → by-id read → reservation_confirmed; no second create", async () => {
   const w = world(); w.mode.create = "noEcho"; const bk = await authorizedBooking(w); const L = lane(w, bk);
   await L.R();                                                                   // RESERVATION_STARTED
@@ -409,6 +430,7 @@ test("B. missing ref echo: create returns the qualifying no-echo shape → accep
   assert.equal(createPhaseExecutors({ phase: "reservation-recovery", binding: { listingId: bk.listingId, arrivalDate: bk.stay.from, departureDate: bk.stay.to, ref: bk.ref, guests: 2,
     totalMinor: bk.total, currency: "USD", refFieldId: REF_FIELD, guest: { firstName: "A", lastName: "B", email: "a@b.test" }, reservationId: PROTECTED[1] }, hostaway: L.t.hostaway }).code, "BINDING_INVALID");
   assert.equal(L.t.h.length + L.t.s.length, n0, "negative provenance: zero fake provider invocations");
+  L.clk.t += 50 * SEC;                                                           // W3: past the quick completion-read window, so the fresh recovery reads below decide
   // bounded recovery: accepted recovery pass queues lookup then by-id reads; each step gets a fresh recovery factory bound to the candidate
   await L.until("R", (s) => s === "reservation_confirmed", { max: 12 });
   const i = await loadIntent(db.app, bk.id);

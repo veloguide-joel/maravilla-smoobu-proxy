@@ -39,7 +39,7 @@ const addDays = (d, n) => new Date(Date.parse(`${d}T00:00:00Z`) + n * DAY).toISO
 const httpError = (statusCode) => Object.assign(new Error(`provider ${statusCode} (mock)`), { statusCode });
 
 let block = 6100000;
-function world({ nightly = 250, echoRef = true, live = false } = {}) {
+function world({ nightly = 250, echoRef = true, live = false, refOnFirstRead = true } = {}) {
   block += 1000;
   const w = { calls: [], writes: Object.fromEntries(WRITE_KEYS.map((k) => [k, 0])), res: new Map(), pis: new Map(), charges: [],
     nextRes: block, nextCharge: block * 10, mode: { capture: "ok", record: "ok" } };
@@ -80,7 +80,9 @@ function world({ nightly = 250, echoRef = true, live = false } = {}) {
     retrieveReservation: async (req) => {
       w.calls.push("retrieveReservation");
       const r = w.res.get(ridOf(req.path));
-      return r ? { httpStatus: 200, json: { status: "success", result: full(r) } } : { httpStatus: 404, json: { status: "fail" } };
+      // W3: with refOnFirstRead false, the first by-id reads of a reservation do not show its ref yet (the quick completion reads prove nothing)
+      const hide = !!r && !refOnFirstRead && (r.reads = (r.reads || 0) + 1) <= 1;
+      return r ? { httpStatus: 200, json: { status: "success", result: full(r, !hide) } } : { httpStatus: 404, json: { status: "fail" } };
     },
     createReservation: async (req) => {
       w.calls.push("createReservation"); w.writes.createReservation += 1;
@@ -220,17 +222,36 @@ test("C1 happy path (ref echoed): ONE coordinator call drives authorized → con
   assert.equal(netAttempts, 0);
 });
 
-test("C2 ref NOT echoed (the observed live case): create once → PENDING until reads are due (no sleep); early calls make ZERO provider calls; the due call reads only (create 0) and completes capture + record", async () => {
+test("C2-W3 ref NOT echoed but shown by the immediate by-id read (the live provider): ONE run takes the booking through create, capture and record — no two-minute wait", async () => {
   const w = world({ echoRef: false }); const bk = await authorizedBooking(w); const c = coord(w, bk);
   const r1 = await c.run();
+  assert.deepEqual([r1.outcome, r1.code, r1.writes], ["CONFIRMED", "CONFIRMED", { create: 1, capture: 1, record: 1 }], JSON.stringify(r1));
+  assert.ok(r1.steps.some((st) => st.actions.includes("CREATE_REF_NOT_ECHOED:READS_REQUIRED")) && r1.steps.some((st) => st.actions.includes("CREATE_REF_NOT_ECHOED:COMPLETED_BY_ID_READ")), JSON.stringify(r1.steps));
+  assert.deepEqual(w.writes, { createReservation: 1, capturePaymentIntent: 1, createOfflineCharge: 1 });
+  assert.ok(w.calls.indexOf("retrieveReservation") > w.calls.indexOf("createReservation"), "the proof read follows the create");
+  assert.deepEqual(await dispatched(bk.id), { "hostaway.create_reservation": 1, "stripe.capture_payment_intent": 1, "hostaway.record_offline_charge": 1,
+    "stripe.void_payment_intent": 0, "hostaway.cancel_reservation": 0 });
+  assert.equal(await openCases(bk.id), 0);
+  const n0 = w.calls.length; const r2 = await c.run();
+  assert.deepEqual([r2.outcome, r2.steps.length, r2.writes, w.calls.length], ["CONFIRMED", 0, { create: 0, capture: 0, record: 0 }, n0], "a repeat run does nothing");
+});
+
+test("C2 ref NOT echoed and not yet shown by the immediate read: create once → PENDING until reads are due (no sleep); early calls make ZERO provider calls; the due call reads only (create 0) and completes capture + record", async () => {
+  const w = world({ echoRef: false, refOnFirstRead: false }); const bk = await authorizedBooking(w); const c = coord(w, bk);
+  const r1 = await c.run();
   assert.deepEqual([r1.outcome, r1.code, r1.writes], ["PENDING", "NOT_DUE", { create: 1, capture: 0, record: 0 }], JSON.stringify(r1));
-  assert.ok(r1.steps.at(-1).actions.includes("CREATE_REF_NOT_ECHOED:READS_REQUIRED"), JSON.stringify(r1.steps));
-  assert.ok(r1.nextActionAt >= c.clk.t + 2 * MIN - SEC, "the accepted freshness window (dispatch + 2 min) is reported, not slept");
+  assert.ok(r1.steps.some((st) => st.actions.includes("CREATE_REF_NOT_ECHOED:READS_REQUIRED")), JSON.stringify(r1.steps));
+  assert.ok(r1.steps.at(-1).actions.includes("WAIT:COMPLETION_READ_NOT_PROVEN"), "W3: the quick by-id read did not show the ref, so nothing was confirmed");
+  assert.ok(r1.nextActionAt <= c.clk.t + 6 * SEC, "W3: a short retry while the quick-read window is open");
   assert.deepEqual((await opsOf(bk.id, "hostaway.create_reservation")).map((o) => [o.state, o.attempts]), [["succeeded", 1]]);
+  c.clk.t += 50 * SEC;                                                    // past the quick-read window
+  const mid = await c.run();
+  assert.deepEqual([mid.outcome, mid.code, mid.writes], ["PENDING", "NOT_DUE", { create: 0, capture: 0, record: 0 }], JSON.stringify(mid));
+  assert.ok(mid.nextActionAt >= c.clk.t + MIN, "the accepted freshness window (dispatch + 2 min) is reported, not slept");
   const n0 = w.calls.length;
   const early = await c.run();
   assert.deepEqual([early.outcome, early.code, early.steps.length, w.calls.length], ["PENDING", "NOT_DUE", 0, n0], "not due: no worker step, no provider call");
-  c.clk.t = Math.min(r1.nextActionAt + SEC, Date.now() - 5 * SEC);
+  c.clk.t = Math.min(mid.nextActionAt + SEC, Date.now() - 5 * SEC);
   const r2 = await c.run();
   assert.equal(r2.outcome, "CONFIRMED", JSON.stringify(r2));
   assert.equal(r2.writes.create, 0, "the continuation never re-creates");
