@@ -3,7 +3,7 @@
 # Manual dispatch, plus a schedule for LIVE. This copy on main only makes the workflow runnable (PRODUCTION.md on e7-test, "P5 plan",
 # step A): the code that runs is the commit given in `ref` (the e7-test head), not main.
 #
-# FAST1: a scheduled job makes its pass and then watches for about 11 minutes, running the pipeline again as soon as a paid booking
+# FAST1: a scheduled job makes its pass and then watches for about 14 minutes, running the pipeline again as soon as a paid booking
 # is waiting (see the last step). Schedule: every 5 minutes, LIVE, action run, ref = the owner-approved commit (repo variable MV_LIVE_APPROVED_REF). The scheduled job
 # does NOTHING unless repo variable MV_LIVE_SCHEDULE is exactly "on": deleting or changing that variable stops the schedule at once,
 # without a commit. GitHub may start scheduled runs late. A scheduled run has no inputs, so every `inputs.x || default` below resolves
@@ -35,7 +35,7 @@ on:
         type: choice
         options: [run, status]
       watch:
-        description: "true = after the first pass, keep watching for about 11 minutes (as the scheduled job does)"
+        description: "true = after the first pass, keep watching for about 14 minutes (as the scheduled job does)"
         required: false
         default: false
         type: boolean
@@ -48,7 +48,7 @@ jobs:
   run:
     if: github.event_name != 'schedule' || vars.MV_LIVE_SCHEDULE == 'on'
     runs-on: ubuntu-24.04
-    timeout-minutes: 16
+    timeout-minutes: 20
     environment: ${{ (inputs.mode || 'live') == 'live' && 'mv-live' || 'e7-test-auto' }}
     steps:
       - name: The ref must be a full commit id
@@ -107,7 +107,7 @@ jobs:
           MV_PIPELINE_DATABASE_URL: ${{ (inputs.mode || 'live') == 'live' && secrets.MV_LIVE_BOOKING_DATABASE_URL || secrets.E7_DEV_BOOKING_DATABASE_URL }}
           MV_WATCH: ${{ github.event_name == 'schedule' || inputs.watch == true }}
         # FAST1 (owner 2026-12-01: "much much faster"). The scheduled job used to make ONE pass every 5-10 minutes, so a guest waited
-        # 10-20 minutes for a confirmation. It now makes its normal pass and then WATCHES for about 11 minutes: every 5 seconds a
+        # 10-20 minutes for a confirmation. It now makes its normal pass and then WATCHES for about 14 minutes: every 5 seconds a
         # read-only status look (no lock, no provider call); when a paid booking or a queued confirmation is waiting, the SAME pipeline
         # script runs again at once. The next scheduled job queues behind this one (concurrency group), so watching is near-continuous.
         # The runner code and every safeguard in it are unchanged; this only decides WHEN it runs. A full pass still happens at least
@@ -115,7 +115,7 @@ jobs:
         run: |
           node scripts/mv-pipeline.mjs
           [ "$MV_WATCH" = "true" ] || exit 0
-          end=$((SECONDS + 660)); last=$SECONDS; quick=0
+          end=$((SECONDS + 870)); last=$SECONDS; quick=0
           while [ "$SECONDS" -lt "$end" ]; do
             sleep 5
             # "2" = a paid booking is in flight (act now); "1" = only a confirmation e-mail is queued (once a minute); "0" = nothing
