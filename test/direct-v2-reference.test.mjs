@@ -68,16 +68,17 @@ test("V2-6 environment: the markup variable switches to v2; absent or 0 stays v1
 });
 
 test("V2-7 per-home settings: 28 homes, 20% markup, six at 20% and the rest at 15%; other listings keep the default", () => {
-  assert.equal(LISTING_DIRECT_SETTINGS.size, 28);
+  assert.equal(LISTING_DIRECT_SETTINGS.size, 29);                                                    // 28 homes + the pilot TEST listing
+  assert.equal(listingDirectSetting(606998).rateBps, 1500);
   const higher = [...LISTING_DIRECT_SETTINGS].filter(([, s]) => s.rateBps === 2000).map(([id]) => id).sort();
   assert.deepEqual(higher, [628374, 628383, 628384, 628385, 628388, 628389]);
   for (const [, s] of LISTING_DIRECT_SETTINGS) { assert.equal(s.markupBps, 2000); assert.equal(s.discountFees, true); assert.ok(s.rateBps === 1500 || s.rateBps === 2000); }
   const home = readDirectPolicyForListing({ DIRECT_DISCOUNT_BPS: "1000" }, 628372);
   assert.deepEqual([home.source, home.policy.version, home.policy.rateBps, home.policy.markupBps, home.policy.discountFees], ["listing", "direct-v2", 1500, 2000, true]);
-  const other = readDirectPolicyForListing({}, 606998);
+  const other = readDirectPolicyForListing({}, 603564);
   assert.deepEqual([other.source, other.policy.version, other.policy.rateBps], ["default", "direct-v1", 1000]);
   assert.equal(listingDirectSetting("628372"), null);
-  assert.equal(readDirectPolicyForListing({ DIRECT_DISCOUNT_BPS: "bad" }, 606998).ok, false);
+  assert.equal(readDirectPolicyForListing({ DIRECT_DISCOUNT_BPS: "bad" }, 603564).ok, false);
 });
 
 test("V2-8 public estimate: channel total, saving on the whole of it (fee included) for a home; unchanged shape for other listings", () => {
@@ -86,7 +87,7 @@ test("V2-8 public estimate: channel total, saving on the whole of it (fee includ
   assert.deepEqual([d.status, d.referenceChannel, d.markupBps, d.rateBps, d.standardTotal, d.eligibleAccommodation, d.discount, d.fees, d.feesInDiscount, d.estimatedTotal],
     ["estimated", "airbnb", 2000, 1500, 650, 650, 97.5, 0, 50, 552.5]);
   assert.equal(d.estimatedTotal, d.standardTotal * 0.85);                                       // exactly 15% off the channel total
-  const o = buildDirectEstimate({ priceDetails: TWO_NIGHTS, currency: "USD", standardTotal: 550, env: {}, listingId: 606998 });
+  const o = buildDirectEstimate({ priceDetails: TWO_NIGHTS, currency: "USD", standardTotal: 550, env: {}, listingId: 603564 });
   assert.deepEqual(Object.keys(o).sort(), [...DIRECT_PUBLIC_KEYS].filter((k) => k !== "reason").sort());
   assert.deepEqual([o.standardTotal, o.discount, o.estimatedTotal], [550, 50, 500]);
   // the route's PMS total must still agree with the module's
