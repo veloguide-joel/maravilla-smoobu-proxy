@@ -71,6 +71,8 @@ function world({ currency = "MXN", blocked = new Set(), nightly = 1600 } = {}) {
       const r = w.reservations.find((x) => x.id === id);
       if (!r) return { httpStatus: 404, json: { status: "fail" } };
       if (w.retrieveMode === "malformed") return { httpStatus: 200, json: { status: "success", result: { id: "x" } } };
+      // W3: a reservation created in "refNotEchoed" mode does not show its ref on its first by-id reads either (the quick completion reads prove nothing)
+      if (r.hideRefReads > 0) { r.hideRefReads -= 1; const x = full(r); delete x.customFieldValues; return { httpStatus: 200, json: { status: "success", result: x } }; }
       return { httpStatus: 200, json: { status: "success", result: full(r) } };
     },
     createReservation: async (req, o = {}) => {
@@ -83,7 +85,9 @@ function world({ currency = "MXN", blocked = new Set(), nightly = 1600 } = {}) {
         totalPrice: req.body.totalPrice, currency: req.body.currency, status: "new", ref: req.body.customFieldValues[0].value }; w.reservations.push(r); return r; };
       switch (w.createMode) {
         case "ok": return { httpStatus: 201, json: { status: "success", result: full(store()) } };
-        case "refNotEchoed": { const r = full(store()); delete r.customFieldValues; return { httpStatus: 201, json: { status: "success", result: r } }; }
+        case "refNotEchoed": { const st = store(); st.hideRefReads = w.hideRefReads ?? 2; const r = full(st); delete r.customFieldValues; return { httpStatus: 201, json: { status: "success", result: r } }; }
+        case "refNotEchoedReadable": { const r = full(store()); delete r.customFieldValues; return { httpStatus: 201, json: { status: "success", result: r } }; }
+        case "refNotEchoedReadMismatch": { const st = store(); const r = full(st); delete r.customFieldValues; st.totalPrice += 1; return { httpStatus: 201, json: { status: "success", result: r } }; }
         case "refNotEchoedOtherId": { const r = full(store()); delete r.customFieldValues; r.id += 50; return { httpStatus: 201, json: { status: "success", result: r } }; }
         case "mismatch": { const r = full(store()); r.listingMapId = 1; return { httpStatus: 201, json: { status: "success", result: r } }; }
         case "createdThen503": store(); return { httpStatus: 503, json: null };
@@ -476,10 +480,77 @@ test("reply without the ref echo: id recorded, waits for evidence freshness, the
   const lookupsBefore = w.count("LOOKUP");
   h.clk.t += 30 * 1000;
   const early = await h.step({ intentId: a.id });
-  assert.ok(early.status === "idle" || early.actions.includes("WAIT:EVIDENCE_FRESHNESS") || early.actions.includes("WAIT:NO_READ_DUE"));
-  assert.equal(w.count("LOOKUP"), lookupsBefore, "no read before dispatch + 2 min");
+  assert.ok(early.status === "idle" || early.actions.includes("WAIT:EVIDENCE_FRESHNESS") || early.actions.includes("WAIT:NO_READ_DUE") || early.actions.includes("WAIT:COMPLETION_READ_NOT_PROVEN"));
+  assert.equal(w.count("LOOKUP"), lookupsBefore, "no by-ref read before dispatch + 2 min");
+  assert.equal((await loadIntent(db.app, a.id)).status, "reservation_pending", "a by-id read that does not show the ref confirms nothing");
   await h.until(a.id, (st) => st === "reservation_confirmed", { max: 30, advanceMs: 45 * 1000 });
   assert.ok(w.count("RETRIEVE") >= 1 && w.count("LOOKUP") > lookupsBefore);
+  assert.equal(w.count("CREATE"), 1);
+});
+
+test("W3 reply without the ref echo: the NEXT step reads the RECORDED id once and, on a complete match, confirms at once — no two-minute wait, no second create", async () => {
+  const w = world();
+  const a = await authorizedIntent(w, L(301));
+  const h = harness(w, [L(301)]);
+  await h.step({ intentId: a.id });
+  w.createMode = "refNotEchoedReadable";
+  const s = await h.step({ intentId: a.id });
+  assert.equal(s.actions.at(-1), "CREATE_REF_NOT_ECHOED:READS_REQUIRED");
+  assert.deepEqual([s.sends, w.count("CREATE"), w.count("RETRIEVE")], [1, 1, 0], "the create step itself reads nothing by id (the id is only recorded)");
+  assert.equal((await loadIntent(db.app, a.id)).status, "reservation_pending");
+  assert.equal(String((await opsOf(a.id, "hostaway.create_reservation"))[0].result_ref), String(w.reservations[0].id), "the id is on the settled create row");
+  h.clk.t += 2 * 1000;                                                                  // two seconds later, not two minutes
+  const lookupsBefore = w.count("LOOKUP");
+  const s2 = await h.step({ intentId: a.id });
+  assert.deepEqual(s2.actions.filter((x) => !x.startsWith("RECOVERY")), ["CREATE_REF_NOT_ECHOED:COMPLETED_BY_ID_READ", "RESERVATION_SUCCEEDED->reservation_confirmed"]);
+  assert.deepEqual([s2.sends, w.count("CREATE"), w.count("RETRIEVE"), w.count("LOOKUP") - lookupsBefore], [0, 1, 1, 0], "exactly one by-id read; no by-ref read; no second create");
+  assert.equal(w.calls.at(-1), `RETRIEVE /reservations/${w.reservations[0].id}`);
+  const i = await loadIntent(db.app, a.id);
+  assert.deepEqual([i.status, i.reservation.reservationId], ["reservation_confirmed", String(w.reservations[0].id)]);
+  assert.deepEqual((await opsOf(a.id, "stripe.capture_payment_intent")).map((c) => [c.state, c.dispatched_at]), [["pending", null]], "exactly one capture queued, as on the ordinary created path");
+  const ev = (await db.app.query("SELECT event_type FROM booking.intent_transitions WHERE intent_id = $1 ORDER BY id", [a.id])).rows.map((x) => x.event_type);
+  assert.deepEqual(ev.slice(-3), ["RESERVATION_STARTED", "RESERVATION_DISPATCHED", "RESERVATION_SUCCEEDED"]);
+  for (let k = 0; k < 4; k++) { h.clk.t += MIN; assert.equal((await h.step({ intentId: a.id })).status, "idle"); }
+  assert.deepEqual([w.count("CREATE"), w.count("RETRIEVE")], [1, 1], "nothing more is ever sent or read for it by this worker");
+  await noWriteExecuted(a.id);
+});
+
+test("W3 the quick read proves nothing unless it is a complete match: ref absent / a differing total / unusable reply -> still pending, no capture, bounded retries, then the fresh reads decide", async () => {
+  for (const [n, mode, prep] of [[302, "refNotEchoed", (w) => { w.hideRefReads = 99; }], [303, "refNotEchoedReadMismatch", null], [304, "refNotEchoedReadable", (w) => { w.retrieveMode = "malformed"; }]]) {
+    const w = world();
+    const a = await authorizedIntent(w, L(n));
+    const h = harness(w, [L(n)]);
+    await h.step({ intentId: a.id });
+    w.createMode = mode; if (prep) prep(w);
+    await h.step({ intentId: a.id });
+    let tries = 0;
+    for (let k = 0; k < 30; k++) {                                                       // a step every 5 s for 2.5 minutes
+      h.clk.t += 5 * 1000;
+      const st = await h.step({ intentId: a.id });
+      if (st.actions.includes("WAIT:COMPLETION_READ_NOT_PROVEN")) tries += 1;
+      assert.ok(!st.actions.includes("CREATE_REF_NOT_ECHOED:COMPLETED_BY_ID_READ"), mode);
+      if (h.clk.t - F.at(10) < 115 * 1000) {
+        assert.equal((await loadIntent(db.app, a.id)).status, "reservation_pending", `${mode}: never confirmed by the quick read`);
+        assert.equal((await opsOf(a.id, "stripe.capture_payment_intent")).length, 0, `${mode}: no capture queued`);
+      }
+    }
+    assert.ok(tries >= 1 && tries <= 9, `${mode}: quick reads are bounded by the 45 s window (${tries})`);
+    assert.equal(w.count("CREATE"), 1, `${mode}: one create`);
+  }
+});
+
+test("W3 window: a settled create older than the window is never completed by a quick read (only the fresh reads apply)", async () => {
+  const w = world();
+  const a = await authorizedIntent(w, L(306));
+  const h = harness(w, [L(306)]);
+  await h.step({ intentId: a.id });
+  w.createMode = "refNotEchoedReadable";
+  await h.step({ intentId: a.id });
+  h.clk.t += 50 * 1000;                                                                  // past the 45 s window, before freshness
+  const s = await h.step({ intentId: a.id });
+  assert.ok(!s.actions.some((x) => /COMPLETION|COMPLETED_BY_ID_READ/.test(x)), JSON.stringify(s.actions));
+  assert.deepEqual([w.count("RETRIEVE"), (await loadIntent(db.app, a.id)).status], [0, "reservation_pending"]);
+  await h.until(a.id, (st) => st === "reservation_confirmed", { max: 30, advanceMs: 45 * 1000 });
   assert.equal(w.count("CREATE"), 1);
 });
 
