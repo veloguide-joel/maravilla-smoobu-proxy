@@ -195,3 +195,20 @@ test("W2: the journey ticks only what the server reported; the saving includes t
   assert.match(html, /<p id="mv-stay" class="stay" translate="no" hidden>/);
   assert.doesNotMatch(html, /style=|<script(?! type="module" src="checkout\.js")/);
 });
+
+test("EM1: the guest types the email twice and the form only continues when both match", async () => {
+  const { readFileSync } = await import("node:fs");
+  const m = await import("../public/checkout.js");
+  assert.equal(m.emailsMatch("ana@example.com", "ana@example.com"), true);
+  assert.equal(m.emailsMatch(" Ana@Example.com ", "ana@example.com"), true);
+  assert.equal(m.emailsMatch("ana@example.com", "ana@exmaple.com"), false);
+  assert.equal(m.emailsMatch("", ""), false);
+  assert.equal(m.emailsMatch("ana@example.com", undefined), false);
+  const html = readFileSync(new URL("../public/checkout.html", import.meta.url), "utf8");
+  assert.ok(/name="email"[^>]*required/.test(html));
+  assert.ok(/name="emailConfirm"[^>]*required/.test(html));
+  assert.ok(html.indexOf('name="email"') < html.indexOf('name="emailConfirm"'));
+  const js = readFileSync(new URL("../public/checkout.js", import.meta.url), "utf8");
+  assert.ok(js.includes("if (!emailsOk()) return; c.details(details());"));
+  assert.ok(!/emailConfirm:\s/.test(js), "the second entry is never sent");
+});
