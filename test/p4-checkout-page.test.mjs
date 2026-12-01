@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { AUTO_CHECK, WAITING_SCREENS, RETRY_SCREENS, SETTLED_SCREENS, WAIT_TEXT, autoCheckPlan, RETURN_NOTICES, showsSupportCode, UNBOOKABLE_CODES, UNBOOKABLE_TEXT, isUnbookable, guestNoticeFor, GUEST_REFUSALS, offerNewStay, FINISHED_SCREENS, parseStayQuery, guestCopy, guestNotice, readCheckoutConfig, CANCELLATION_POLICY, CANCELLATION_CONTACT, BRAND, RETURN_HINTS, CONFIG_PATH } from "../public/checkout.js";
+import { FAST_CHECK, autoCheckDelay, journeyFor, savingOf, RESET_SCREENS, WAIT_TIPS, AUTO_CHECK, WAITING_SCREENS, RETRY_SCREENS, SETTLED_SCREENS, WAIT_TEXT, autoCheckPlan, RETURN_NOTICES, showsSupportCode, UNBOOKABLE_CODES, UNBOOKABLE_TEXT, isUnbookable, guestNoticeFor, GUEST_REFUSALS, offerNewStay, FINISHED_SCREENS, parseStayQuery, guestCopy, guestNotice, readCheckoutConfig, CANCELLATION_POLICY, CANCELLATION_CONTACT, BRAND, RETURN_HINTS, CONFIG_PATH } from "../public/checkout.js";
 import { renderBookingConfirmationV2, BRAND_V2, CANCELLATION_CONTACT as EMAIL_CONTACT } from "../lib/checkout/booking-confirmation-copy.js";
 import { createCheckoutConfigHandler } from "../lib/checkout/checkout-config-http.js";
 import { ENV_OK } from "./e5a-fixtures.mjs";
@@ -151,7 +151,12 @@ test("P7-1: while a paid booking is being confirmed the page checks by itself (i
   assert.match(WAIT_TEXT.auto, /email/); assert.match(WAIT_TEXT.paused, /check again/);
   const js = readFileSync(new URL("../public/checkout.js", import.meta.url), "utf8");
   assert.ok(js.includes('plan.mode === "auto" || SETTLED_SCREENS.includes(v.screen) || NO_REFRESH_SCREENS.includes(v.screen);'), "no Refresh button while checking, once settled, or before any payment");
-  assert.ok(js.includes('NO_REFRESH_SCREENS = Object.freeze(["create", "details", "loading", "redirecting"])'));
+  assert.ok(js.includes('NO_REFRESH_SCREENS = Object.freeze(["create", "details", "pay", "loading", "redirecting"])'));
+  // W2: more often around the time a booking normally confirms, never more than 20 reads in any 10 minutes
+  assert.deepEqual([autoCheckDelay(0), autoCheckDelay(119_999), autoCheckDelay(120_000), autoCheckDelay(179_999), autoCheckDelay(180_000), autoCheckDelay(NaN)], [30_000, 30_000, 15_000, 15_000, 40_000, 30_000]);
+  const reads = []; for (let t = 0; t < 1_500_000;) { t += autoCheckDelay(t); reads.push(t); }
+  for (let w = 0; w < 900_000; w += 5_000) assert.ok(reads.filter((t) => t > w && t <= w + 600_000).length <= 20, `window from ${w}`);
+  assert.ok(FAST_CHECK.intervalMs >= 15_000);
   assert.ok(js.includes("if (ctl && !ctl.state.busy) ctl.refresh();"));
   assert.ok(js.includes("win.clearTimeout(autoTimer)"));
 });
@@ -164,6 +169,28 @@ test("P7-2: the waiting picture is decorative, same-origin and still when the gu
   const wait = html.slice(html.indexOf('id="mv-wait"'), html.indexOf('id="mv-polling"'));
   assert.doesNotMatch(wait, /style=|href=|<script|<image|url\(/i, "no inline style, link, script or external image (the page's CSP allows none)");
   assert.match(html, /style-src 'self'/);
-  assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{ \.wait-plane \{ animation: none;/);
-  assert.match(css, /\.wait-plane \{[^}]*offset-path: path\("M24 70 Q160 -6 290 62"\)/);
+  assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{ \.wait-boat \{ animation: none;/);
+  assert.match(css, /\.wait-boat \{[^}]*offset-path: path\("M30 104 C100 84 150 122 210 100 S290 92 306 88"\)/);
+  assert.match(html, /<path class="wait-route" d="M30 104 C100 84 150 122 210 100 S290 92 306 88"/, "the boat follows the drawn route");
+});
+
+test("W2: the journey ticks only what the server reported; the saving includes tax; reset and Refresh are not offered on the happy path", () => {
+  assert.equal(journeyFor("details"), null); assert.equal(journeyFor("pay"), null);
+  const st = (screen) => journeyFor(screen).map((x) => x.state).join(",");
+  assert.deepEqual([st("payWait"), st("authorized"), st("confirming"), st("finalizing"), st("complete")],
+    ["now,todo,todo,todo", "done,now,todo,todo", "done,done,now,todo", "done,done,done,now", "done,done,done,done"]);
+  const price = { currency: "USD", totalMinor: 21586, lines: [{ label: "Accommodation", amountMinor: 16800 }, { label: "Cleaning Fee", amountMinor: 5500 },
+    { label: "Book Direct discount (20% off the Airbnb total)", amountMinor: -4460 }, { label: "Taxes", amountMinor: 3746 }] };
+  assert.equal(savingOf(price), 5397);                                                          // 269.83 on Airbnb, 215.86 direct
+  assert.equal(savingOf({ ...price, lines: price.lines.filter((l) => l.amountMinor > 0) }), null);
+  assert.equal(savingOf({ ...price, lines: [{ label: "Book Direct discount (10%)", amountMinor: -500 }] }), null, "only a saving measured against Airbnb is stated");
+  assert.equal(savingOf(null), null);
+  for (const s of ["details", "pay", "payWait", "authorized", "confirming", "finalizing", "complete"]) assert.ok(!RESET_SCREENS.includes(s), s);
+  for (const s of ["pay", "authorized", "confirming", "finalizing", "complete"]) assert.ok(!/Refresh status/.test(guestCopy({ screen: s }).text), s);
+  assert.ok(WAIT_TIPS.length >= 6 && WAIT_TIPS.every((t) => t.length === 2 && t[0] && t[1]));
+  const html = readFileSync(new URL("../public/checkout.html", import.meta.url), "utf8");
+  assert.match(html, /<nav id="mv-nav" class="site-nav" aria-label="MiCasaDirect" hidden>/);
+  assert.match(html, /id="mv-done-manage" class="cta" href="manage\.html"/);
+  assert.match(html, /<p id="mv-stay" class="stay" translate="no" hidden>/);
+  assert.doesNotMatch(html, /style=|<script(?! type="module" src="checkout\.js")/);
 });
