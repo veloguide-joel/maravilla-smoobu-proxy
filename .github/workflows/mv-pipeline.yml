@@ -107,21 +107,24 @@ jobs:
           MV_PIPELINE_DATABASE_URL: ${{ (inputs.mode || 'live') == 'live' && secrets.MV_LIVE_BOOKING_DATABASE_URL || secrets.E7_DEV_BOOKING_DATABASE_URL }}
           MV_WATCH: ${{ inputs.watch == true }}   # step 1: manual runs only; the schedule is switched over after the TEST proof
         # FAST1 (owner 2026-12-01: "much much faster"). The scheduled job used to make ONE pass every 5-10 minutes, so a guest waited
-        # 10-20 minutes for a confirmation. It now makes its normal pass and then WATCHES for about 11 minutes: every 10 seconds a
+        # 10-20 minutes for a confirmation. It now makes its normal pass and then WATCHES for about 11 minutes: every 5 seconds a
         # read-only status look (no lock, no provider call); when a paid booking or a queued confirmation is waiting, the SAME pipeline
         # script runs again at once. The next scheduled job queues behind this one (concurrency group), so watching is near-continuous.
         # The runner code and every safeguard in it are unchanged; this only decides WHEN it runs. A full pass still happens at least
-        # every 5 minutes. At most 24 quick passes per job, then no faster than once a minute.
+        # every 5 minutes. A queued e-mail alone is worked once a minute; at most 60 quick passes per job.
         run: |
           node scripts/mv-pipeline.mjs
           [ "$MV_WATCH" = "true" ] || exit 0
           end=$((SECONDS + 660)); last=$SECONDS; quick=0
           while [ "$SECONDS" -lt "$end" ]; do
-            sleep 10
-            waiting=$( (node scripts/mv-status.mjs 2>/dev/null || true) | node -e 'let s="";process.stdin.on("data",(d)=>{s+=d}).on("end",()=>{let n=0;try{const j=JSON.parse(s.trim().split("\n").pop());n=(j.inFlight|0)+(j.confirmationsQueued|0)}catch{};process.stdout.write(n>0?"1":"0")})')
+            sleep 5
+            # "2" = a paid booking is in flight (act now); "1" = only a confirmation e-mail is queued (once a minute); "0" = nothing
+            waiting=$( (node scripts/mv-status.mjs 2>/dev/null || true) | node -e 'let s="";process.stdin.on("data",(d)=>{s+=d}).on("end",()=>{let r="0";try{const j=JSON.parse(s.trim().split("\n").pop());r=(j.inFlight|0)>0?"2":(j.confirmationsQueued|0)>0?"1":"0"}catch{};process.stdout.write(r)})')
             since=$((SECONDS - last))
-            if [ "$waiting" = "1" ] && { [ "$quick" -lt 24 ] || [ "$since" -ge 60 ]; }; then
+            if [ "$waiting" = "2" ] && { [ "$quick" -lt 60 ] || [ "$since" -ge 30 ]; }; then
               quick=$((quick + 1)); node scripts/mv-pipeline.mjs; last=$SECONDS
+            elif [ "$waiting" = "1" ] && [ "$since" -ge 60 ]; then
+              node scripts/mv-pipeline.mjs; last=$SECONDS
             elif [ "$since" -ge 300 ]; then
               node scripts/mv-pipeline.mjs; last=$SECONDS
             fi
