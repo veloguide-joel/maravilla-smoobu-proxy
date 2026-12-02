@@ -122,6 +122,14 @@ export const SETTLED_SCREENS = Object.freeze(["complete", "terminal"]);
 // until both entries are the same address (compared without surrounding spaces or letter case).
 export const EMAIL_MISMATCH = "The two email addresses do not match. Please check them.";
 export const emailsMatch = (a, b) => typeof a === "string" && typeof b === "string" && a.trim() !== "" && a.trim().toLowerCase() === b.trim().toLowerCase();
+// EM2 (owner, 2026-12-01): after payment the page names the address the confirmation goes to, so a guest who typed it wrong (in both
+// boxes) sees it at once. The address is kept only in this tab's session storage, apart from the booking state, and is cleared with it.
+export const SENT_TO_KEY = "mv.checkout.sentTo";
+export const sentToText = (email, done) => {
+  const e = typeof email === "string" ? email.trim() : "";
+  if (e.length < 3 || e.length > 254 || !/^[^\s@<>\u0000-\u001f\u007f]+@[^\s@<>\u0000-\u001f\u007f]+$/.test(e)) return "";
+  return `${done ? "We sent your confirmation to" : "We will send your confirmation to"} ${e}. If that address is not right, write to ${CANCELLATION_CONTACT} with your booking reference.`;
+};
 export const NO_REFRESH_SCREENS = Object.freeze(["create", "details", "pay", "loading", "redirecting"]);
 /** W2: "clear this page" is offered only where something went wrong or stopped; never while paying, waiting or once confirmed */
 export const RESET_SCREENS = Object.freeze(["terminal", "review", "lost", "unreadable", "notChecked", "unexpected"]);
@@ -245,6 +253,8 @@ export async function startApp(doc, win) {
       $("mv-badge").textContent = badge; $("mv-badge").dataset.done = done ? "true" : "false"; show("mv-badge", !!badge);
       const saved = (plan.mode === "auto" || done) && v.price ? savingOf(v.price) : null;
       $("mv-saved").textContent = saved ? `You saved ${formatMoney(saved, v.price.currency)} by booking direct instead of Airbnb.` : ""; show("mv-saved", !!saved);
+      let sentTo = ""; if (done || plan.mode === "auto") { try { sentTo = sentToText(win.sessionStorage.getItem(SENT_TO_KEY), done); } catch { sentTo = ""; } }
+      $("mv-sentto").textContent = sentTo; show("mv-sentto", !!sentTo);
       const tips = plan.mode === "auto" && v.screen !== "payWait";
       if (tips && tipTimer === null) { showTip(); tipTimer = win.setInterval(() => { tipAt += 1; showTip(); }, TIP_MS); }
       if (!tips && tipTimer !== null) { win.clearInterval(tipTimer); tipTimer = null; }
@@ -277,16 +287,18 @@ export async function startApp(doc, win) {
   $("mv-create").addEventListener("submit", (e) => { e.preventDefault(); if (stay) c.create({ from: stay.from, to: stay.to, guests: stay.guests }); });
   const emailEl = $("mv-details").querySelector('[name="email"]'), confirmEl = $("mv-details").querySelector('[name="emailConfirm"]');
   const checkEmails = () => { const ok = !confirmEl || emailsMatch(emailEl.value, confirmEl.value); if (confirmEl && typeof confirmEl.setCustomValidity === "function") confirmEl.setCustomValidity(ok || confirmEl.value === "" ? "" : EMAIL_MISMATCH); return ok; };
+  const rememberEmail = () => { try { storage.setItem(SENT_TO_KEY, String(emailEl.value).trim()); } catch { /* shown only when it could be kept */ } };
+  const forgetEmail = () => { try { storage.removeItem(SENT_TO_KEY); } catch { /* nothing kept */ } };
   const emailsOk = () => { if (checkEmails()) return true; if (typeof $("mv-details").reportValidity === "function") $("mv-details").reportValidity(); return false; };
   if (emailEl && confirmEl) { emailEl.addEventListener("input", checkEmails); confirmEl.addEventListener("input", checkEmails); }
-  $("mv-details").addEventListener("submit", (e) => { e.preventDefault(); if (!emailsOk()) return; c.details(details()); });
+  $("mv-details").addEventListener("submit", (e) => { e.preventDefault(); if (!emailsOk()) return; rememberEmail(); c.details(details()); });
   $("mv-pay-btn").addEventListener("click", () => c.pay());
-  $("mv-retry-btn").addEventListener("click", () => { if (c.state.retry === "details" && typeof $("mv-details").reportValidity === "function" && !$("mv-details").reportValidity()) return; if (c.state.retry === "details" && !emailsOk()) return; c.retryUncertain(details()); });
+  $("mv-retry-btn").addEventListener("click", () => { if (c.state.retry === "details" && typeof $("mv-details").reportValidity === "function" && !$("mv-details").reportValidity()) return; if (c.state.retry === "details" && !emailsOk()) return; if (c.state.retry === "details") rememberEmail(); c.retryUncertain(details()); });
   $("mv-ack-create-btn").addEventListener("click", () => { if (win.confirm("An earlier request may exist. Start a new booking request anyway?")) c.acknowledgeUncertainCreate(); });
   $("mv-refresh").addEventListener("click", () => c.refresh());
   // P4-1b: clear the finished booking from this tab (nothing is sent), then ask for the new stay's price
-  $("mv-new-btn").addEventListener("click", () => { if (!stay || !offerNewStay(lastScreen, stay)) return; autoStarted = true; c.startOver(); c.create({ from: stay.from, to: stay.to, guests: stay.guests }); });
-  $("mv-restart").addEventListener("click", () => { if (win.confirm("Clear this booking from this page? This does not cancel a booking or a payment.")) { autoStarted = true; c.startOver(); } });
+  $("mv-new-btn").addEventListener("click", () => { if (!stay || !offerNewStay(lastScreen, stay)) return; autoStarted = true; forgetEmail(); c.startOver(); c.create({ from: stay.from, to: stay.to, guests: stay.guests }); });
+  $("mv-restart").addEventListener("click", () => { if (win.confirm("Clear this booking from this page? This does not cancel a booking or a payment.")) { autoStarted = true; forgetEmail(); c.startOver(); } });
   c.init();
   return c;
 }
