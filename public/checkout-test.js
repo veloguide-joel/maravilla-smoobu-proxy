@@ -96,8 +96,9 @@ export function describe(status, { releaseRequested = false, progress = null } =
 }
 /** F3: client copy of the server's guest-details contract (lib/booking-db/repo.js validateGuest) + accepted terms. Checked BEFORE any
  *  details write (ordinary and explicit resend): an invalid form sends NOTHING. Returns null or a code. Guest data is never stored. */
-const NAME_RE = /^[^\u0000-\u001f<>]{1,100}$/;
-const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+// NAME1: the same rules as the server and the Hostaway reservation step (letters, spaces, . ' - ; e-mail in plain ASCII)
+const NAME_RE = /^[\p{L}\p{M}][\p{L}\p{M} .'-]{0,59}$/u;
+const EMAIL_RE = /^[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$/;
 const PHONE_RE = /^[+0-9 ()-]{6,32}$/;
 export function detailsProblem(f) {
   if (!f || typeof f !== "object") return "DETAILS_INVALID";
@@ -108,7 +109,7 @@ export function detailsProblem(f) {
   if (f.accepted !== true) return "TERMS_NOT_ACCEPTED";
   return null;
 }
-const DETAILS_PROBLEM_TEXT = { FIRST_NAME_INVALID: "Enter a first name.", LAST_NAME_INVALID: "Enter a last name.", EMAIL_INVALID: "Enter a valid email address.",
+const DETAILS_PROBLEM_TEXT = { FIRST_NAME_INVALID: "Enter your first name using letters only (spaces, hyphens and apostrophes are fine).", LAST_NAME_INVALID: "Enter your last name using letters only (spaces, hyphens and apostrophes are fine).", EMAIL_INVALID: "Enter a valid email address.",
   PHONE_INVALID: "Enter a valid phone number or leave it empty.", TERMS_NOT_ACCEPTED: "Accept the TEST terms first.", DETAILS_INVALID: "Complete the guest details." };
 /** W2: "start new" wording ONLY when the rendered screen is exactly one where the server itself reports this TEST intent closed (terminal)
  *  or the release verified (released). Every other screen (lost, unreadable, review, unexpected, payWait, processing, releaseQueued, ...)

@@ -78,3 +78,15 @@ test("Manage booking: deposit bookings show the total for the stay, the deposit 
   const full = viewOf({ ...base, payPlan: undefined }, "Casa");
   assert.match(full.total, /^Total paid:/); assert.equal(full.balance, null); assert.equal(full.canPayBalance, false);
 });
+
+import { validateGuest } from "../lib/booking-db/repo.js";
+import { detailsProblem } from "../public/checkout-test.js";
+test("NAME1: the checkout refuses names / e-mails the Hostaway reservation step would refuse (no paid booking can stall on them)", () => {
+  const ok = { firstName: "José-María", lastName: "O'Neil Núñez", email: "ana.prueba+1@example.com" };
+  assert.equal(validateGuest(ok), null);
+  assert.equal(detailsProblem({ ...ok, accepted: true }), null);
+  for (const [k, v] of [["firstName", "Ana2"], ["lastName", "Prueba 2"], ["firstName", "J&K"], ["lastName", "😀"], ["email", "ñ@example.com"]]) {
+    assert.notEqual(validateGuest({ ...ok, [k]: v }), null, `${k}=${v}`);
+    assert.notEqual(detailsProblem({ ...ok, [k]: v, accepted: true }), null, `${k}=${v}`);
+  }
+});
