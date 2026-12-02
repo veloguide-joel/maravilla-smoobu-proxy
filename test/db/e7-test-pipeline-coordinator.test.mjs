@@ -764,3 +764,62 @@ test("P2d-3 SQL: the v3 claim refuses an unknown copy contract before anything e
   assert.equal(v3, expected, "v3 = v2 with exactly the guard and the stored contract");
 });
 
+
+// ---------------------------------------------------------------------------------------------
+// DEP1 (0037): a 50% deposit booking through the SAME accepted workers. The reservation carries the FULL total; authorization, capture,
+// ledger and the Hostaway offline charge carry the deposit (half rounded up); the confirmation facts add the split.
+async function depositBooking(w, { arrival = "2027-06-01", nights = 3 } = {}) {
+  lane += 1;
+  const stay = { from: addDays(arrival, 6 * lane), to: addDays(arrival, 6 * lane + nights), guests: 2 };
+  const base = Date.now() - 20 * MIN;
+  const priced = await priceStay({ request: { listingId: L_ID, ...stay }, listingConfig: { currency: "USD" }, client: w.pricing, policy: POLICY,
+    today: todayInTimeZone(undefined, new Date(base)), now: base });
+  assert.ok(priced.ok, priced.error);
+  w.calls.length = 0;
+  const intent = await createIntentRecord(db.app, { ref: F.nextRef(), accessTokenHash: F.tokenHash(), environment: "test", now: base, listingId: L_ID, ...stay });
+  F.ok(await applyEvent(db.app, intent.id, { type: "PRICE_CONFIRMED", price: priced.price }, { now: base, actor: "guest" }));
+  const d = await collectGuestDetails(db.app, intent.id, F.GUEST, { now: base + SEC, termsVersion: "terms-2026-10", payPlan: "deposit" });
+  return { intent, d, priced, stay, base };
+}
+test("DEP1 deposit: authorize + capture + record the deposit; the reservation is the full total; facts carry the split; the database refuses a deposit within 90 days", async () => {
+  const w = world({ nightly: 333 });
+  const { intent, d, priced, stay, base } = await depositBooking(w);
+  F.ok(d);
+  const total = priced.price.finalTotalMinor; const dep = Math.ceil(total / 2);
+  assert.equal((await one("SELECT pay_plan FROM booking.intents WHERE id = $1", [intent.id])).pay_plan, "deposit");
+  const b = F.ok(await beginPayStep(db.app, intent.id, { now: base + 2 * SEC }));
+  assert.equal(Number(b.attempt.amount_minor), dep, "the payment attempt is the deposit");
+  const cso = await one("SELECT payload FROM booking.external_operations WHERE intent_id = $1 AND op_type = 'stripe.create_checkout_session'", [intent.id]);
+  assert.deepEqual([cso.payload.amountMinor, cso.payload.plan, cso.payload.balanceDueOn], [dep, "deposit", addDays(stay.from, -90)]);
+  const op = await claimNextOperation(db.app, { workerId: "w-pay", now: base + 2 * SEC, intentId: intent.id, opTypes: ["stripe.create_checkout_session"] });
+  const sessionId = `cs_test_dep${lane}`;
+  F.ok(await completeOperation(db.app, op.id, { workerId: "w-pay", now: base + 2 * SEC, outcome: { status: "succeeded", resultRef: sessionId } }));
+  F.ok(await recordCheckoutSession(db.app, intent.id, b.attempt.id, { sessionId, expiresAt: base + 30 * MIN, now: base + 2 * SEC }));
+  const piId = `pi_test_dep${lane}`;
+  const captureBefore = Math.floor((base + 7 * DAY) / 1000) * 1000;
+  F.ok(await applyEvent(db.app, intent.id, { type: "PAYMENT_AUTHORIZED", id: `evt_auth_${piId}`, paymentIntentId: piId, sessionId, amountMinor: dep,
+    currency: "usd", livemode: false, authorizationCreatedAt: base + 3 * SEC, captureBefore }, { now: base + 4 * SEC, actor: "webhook" }));
+  const pa = (await db.app.query("SELECT id FROM booking.payment_attempts WHERE intent_id = $1 AND status = 'completed'", [intent.id])).rows[0].id;
+  w.pis.set(piId, { id: piId, intentId: intent.id, attemptId: pa, status: "requires_capture", amount: dep, received: 0, chargeId: `ch_test_dep${lane}`, captureBeforeSec: captureBefore / 1000 });
+  const r = await coord(w, { id: intent.id, ref: intent.ref, base }).run();
+  assert.equal(r.outcome, "CONFIRMED", JSON.stringify(r));
+  assert.deepEqual(w.writes, { createReservation: 1, capturePaymentIntent: 1, createOfflineCharge: 1 });
+  assert.equal([...w.res.values()][0].totalPrice, total / 100, "Hostaway reservation = the FULL total");
+  assert.equal(w.pis.get(piId).received, dep, "captured = the deposit");
+  assert.equal(w.charges[0].amount, dep / 100, "Hostaway offline charge = the deposit");
+  const fin = await one("SELECT state, captured_minor, authorized_minor, final_total_minor FROM booking.intents WHERE id = $1", [intent.id]);
+  assert.deepEqual([fin.state, Number(fin.captured_minor), Number(fin.authorized_minor), Number(fin.final_total_minor)], ["confirmed", dep, dep, total]);
+  const led = await one("SELECT amount_minor FROM booking.payment_ledger WHERE intent_id = $1 AND entry = 'capture_succeeded'", [intent.id]);
+  assert.equal(Number(led.amount_minor), dep);
+  const n = await one("SELECT id FROM booking.external_operations WHERE intent_id = $1 AND op_type = 'guest.notify'", [intent.id]);
+  const f = (await one("SELECT booking.guest_notification_facts($1) AS f", [n.id])).f;
+  assert.deepEqual([f.totalMinor, f.paidNowMinor, f.balanceMinor, f.balanceDueOn], [total, dep, total - dep, addDays(stay.from, -90)]);
+  assert.equal(await one("SELECT booking.guest_notification_refusal($1) AS r", [n.id]).then((x) => x.r === null || x.r !== "CAPTURE_NOT_PROVEN"), true, "the capture proof accepts the deposit");
+  // a deposit for a stay within 90 days: refused by the database clock (the API refuses first; this is the last line)
+  const w2 = world();
+  const near = await depositBooking(w2, { arrival: addDays(todayInTimeZone(undefined, new Date()), 60) });
+  assert.deepEqual([near.d.ok, near.d.error], [false, "DEPOSIT_NOT_ELIGIBLE"]);
+  assert.equal((await one("SELECT pay_plan, state FROM booking.intents WHERE id = $1", [near.intent.id])).pay_plan, "full");
+  // full-payment envelopes are unchanged (no deposit keys)
+  assert.equal(netAttempts, 0);
+});

@@ -98,6 +98,21 @@ export const guestNoticeFor = (notice) => (!notice ? "" : isReturn(notice) ? RET
 export const showsSupportCode = (notice) => !!notice && !isReturn(notice);
 export const guestNotice = (text) => (typeof text !== "string" ? "" : Object.prototype.hasOwnProperty.call(GUEST_REFUSALS, text) ? GUEST_REFUSALS[text] : text.replace(/\bStripe TEST Checkout\b/g, "the payment page").replace(/\bTEST intent\b/g, "booking request").replace(/\bTEST /g, ""));
 
+/** DEP1: a balance date in words (UTC calendar date, never shifted by the browser's time zone) */
+export function planDate(iso) {
+  if (typeof iso !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(iso)) return "";
+  const d = new Date(`${iso}T12:00:00Z`);
+  return Number.isNaN(d.getTime()) ? "" : d.toLocaleDateString("en-US", { timeZone: "UTC", year: "numeric", month: "long", day: "numeric" });
+}
+/** DEP1: the three plan sentences (pure; amounts already server-computed) */
+export function planCopy(kind, x, currency) {
+  if (!x) return "";
+  if (kind === "offer-deposit") return `Pay 50% today (${formatMoney(x.nowMinor, currency)}), and the balance of ${formatMoney(x.balanceMinor, currency)} on ${planDate(x.balanceDueOn)}`;
+  if (kind === "offer-full") return `Pay the full amount today (${formatMoney(x, currency)})`;
+  if (kind === "pay") return `Today you pay ${formatMoney(x.paidNowMinor, currency)}. The balance of ${formatMoney(x.balanceMinor, currency)} is charged to the same card on ${planDate(x.balanceDueOn)}.`;
+  if (kind === "paid") return `Paid today: ${formatMoney(x.paidNowMinor, currency)}. The balance of ${formatMoney(x.balanceMinor, currency)} will be charged to the same card on ${planDate(x.balanceDueOn)}. We will email you a receipt.`;
+  return "";
+}
 function formatMoney(minor, currency) {
   try { return new Intl.NumberFormat("en-US", { style: "currency", currency }).format(minor / 100); } catch { return `${(minor / 100).toFixed(2)} ${currency}`; }
 }
@@ -253,6 +268,14 @@ export async function startApp(doc, win) {
       $("mv-badge").textContent = badge; $("mv-badge").dataset.done = done ? "true" : "false"; show("mv-badge", !!badge);
       const saved = (plan.mode === "auto" || done) && v.price ? savingOf(v.price) : null;
       $("mv-saved").textContent = saved ? `You saved ${formatMoney(saved, v.price.currency)} by booking direct instead of Airbnb.` : ""; show("mv-saved", !!saved);
+      // DEP1: the deposit offer in the details form, the split before payment, and the balance date after
+      const offer = v.screen === "details" && v.payOptions && v.price ? v.payOptions.deposit : null;
+      show("mv-plan", !!offer);
+      $("mv-plan-deposit").textContent = offer ? planCopy("offer-deposit", offer, v.price.currency) : "";
+      $("mv-plan-full").textContent = offer ? planCopy("offer-full", v.price.totalMinor, v.price.currency) : "";
+      const chosen = v.payPlan && v.price ? v.payPlan : null;
+      $("mv-plan-pay").textContent = chosen ? planCopy("pay", chosen, v.price.currency) : ""; show("mv-plan-pay", !!chosen && (v.screen === "pay" || v.screen === "details"));
+      $("mv-balance").textContent = chosen && (done || plan.mode === "auto") ? planCopy("paid", chosen, v.price.currency) : ""; show("mv-balance", !!chosen && (done || plan.mode === "auto"));
       let sentTo = ""; if (done || plan.mode === "auto") { try { sentTo = sentToText(win.sessionStorage.getItem(SENT_TO_KEY), done); } catch { sentTo = ""; } }
       $("mv-sentto").textContent = sentTo; show("mv-sentto", !!sentTo);
       const tips = plan.mode === "auto" && v.screen !== "payWait";
@@ -283,7 +306,8 @@ export async function startApp(doc, win) {
   const c = createController({ api: createApi(win.fetch.bind(win)), store, ui, timers: { setTimeout: win.setTimeout.bind(win), clearTimeout: win.clearTimeout.bind(win) }, nav, config });
   ctl = c;
   const form = (id) => new FormData($(id));
-  const details = () => { const f = form("mv-details"); return { firstName: String(f.get("firstName")), lastName: String(f.get("lastName")), email: String(f.get("email")), phone: String(f.get("phone") || ""), accepted: $("mv-terms").checked }; };
+  const details = () => { const f = form("mv-details"); return { firstName: String(f.get("firstName")), lastName: String(f.get("lastName")), email: String(f.get("email")), phone: String(f.get("phone") || ""), accepted: $("mv-terms").checked,
+    ...(!$("mv-plan").hidden && f.get("payPlan") === "deposit" ? { payPlan: "deposit" } : {}) }; };   // DEP1: only when the offer is shown and chosen
   $("mv-create").addEventListener("submit", (e) => { e.preventDefault(); if (stay) c.create({ from: stay.from, to: stay.to, guests: stay.guests }); });
   const emailEl = $("mv-details").querySelector('[name="email"]'), confirmEl = $("mv-details").querySelector('[name="emailConfirm"]');
   const checkEmails = () => { const ok = !confirmEl || emailsMatch(emailEl.value, confirmEl.value); if (confirmEl && typeof confirmEl.setCustomValidity === "function") confirmEl.setCustomValidity(ok || confirmEl.value === "" ? "" : EMAIL_MISMATCH); return ok; };

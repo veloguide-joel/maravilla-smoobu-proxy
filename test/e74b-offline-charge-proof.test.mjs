@@ -13,8 +13,10 @@ const OP_ID = "6ba7b810-9dad-41d1-80b4-00c04fd430c8";
 const NOW = Date.UTC(2027, 0, 5, 13, 0, 0);
 const RECORDED = Date.UTC(2027, 0, 5, 12, 30, 45, 678);
 const cfg = (o = {}) => ({ accountRef: "acct-test-1", channelId: 2000, currency: "USD", listingId: 990001, paymentMethod: "credit_card", refFieldId: 777007, ...o });
+// DEP1: chargeNowMinor follows the (full-plan) total unless a test sets it
 const intent = (o = {}) => ({ intentId: INTENT_ID, status: "payment_captured", version: 7, ref: "MV-ABC123", listingId: 990001, from: "2027-02-10", to: "2027-02-14",
-  finalTotalMinor: 123456, capturedMinor: 123456, currency: "USD", reservationId: "88000001", recordedPaymentAt: RECORDED, ...o });
+  finalTotalMinor: 123456, capturedMinor: 123456, currency: "USD", reservationId: "88000001", recordedPaymentAt: RECORDED, ...o,
+  chargeNowMinor: Object.hasOwn(o, "chargeNowMinor") ? o.chargeNowMinor : (Object.hasOwn(o, "finalTotalMinor") ? o.finalTotalMinor : 123456) });
 const op = (o = {}) => ({ id: OP_ID, opType: "hostaway.record_offline_charge", state: "pending", attempts: 0, dispatchedAt: null,
   idempotencyKey: `och:${INTENT_ID}:1`, payload: { reservationId: "88000001", amountMinor: 123456 }, ...o });
 const TITLE = `maraVilla payment mvoch1-${INTENT_ID}`;
@@ -549,4 +551,13 @@ test("P16 null provider never weakens the marker proofs: an unrelated null-provi
   assert.equal(C([row({ id: 777, title: TITLE, amount: 1234.56, paymentProvider: null })]).code, "CONFIRM_STATE_MISMATCH");
   assert.equal(C([row({ id: 777, title: TITLE, amount: 1234.56 }), nullRow()]).ok, true, "an unrelated null-provider row on the same page does not block a lawful confirming read");
   assert.equal(C([row({ id: 777, title: TITLE, amount: 1234.56 }), nullRow()]).observed.paymentProvider, "offline");
+});
+
+test("DEP1 deposit: the recorded amount is the deposit (half, rounded up); any other amount, or a mismatch with the capture, is refused", () => {
+  const dep = intent({ finalTotalMinor: 123457, chargeNowMinor: 61729, capturedMinor: 61729 });
+  assert.equal(P.intentRefusal(dep, cfg()), null);
+  assert.equal(P.intentRefusal(intent({ finalTotalMinor: 123457, chargeNowMinor: 61728, capturedMinor: 61728 }), cfg()), "CHARGE_NOT_A_PLAN_AMOUNT");
+  assert.equal(P.intentRefusal(intent({ finalTotalMinor: 123457, chargeNowMinor: 61729, capturedMinor: 123457 }), cfg()), "CAPTURED_NOT_EXACT_TOTAL");
+  assert.equal(P.recordingOpRefusal(op({ payload: { reservationId: "88000001", amountMinor: 61729 } }), dep), null);
+  assert.equal(P.recordingOpRefusal(op({ payload: { reservationId: "88000001", amountMinor: 123457 } }), dep), "PAYLOAD_AMOUNT_MISMATCH");
 });
