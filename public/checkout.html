@@ -43,11 +43,18 @@
     <label>Confirm email <input type="email" name="emailConfirm" autocomplete="off" autocapitalize="off" spellcheck="false" required></label>
     <p id="mv-email-note" class="muted">Your confirmation is sent to this address, so please check it carefully.</p>
     <label>Phone (optional) <input type="tel" name="phone" autocomplete="tel"></label>
+    <fieldset id="mv-plan" class="plan" hidden>
+      <legend>How would you like to pay?</legend>
+      <label class="check"><input type="radio" name="payPlan" value="deposit" checked> <span id="mv-plan-deposit"></span></label>
+      <label class="check"><input type="radio" name="payPlan" value="full"> <span id="mv-plan-full"></span></label>
+      <p class="muted">With the deposit, we save your card securely with Stripe and charge the balance automatically on that date. We email you a receipt.</p>
+    </fieldset>
     <label class="check"><input type="checkbox" id="mv-terms"> <span id="mv-terms-label"></span></label>
     <button type="submit" id="mv-details-submit">Continue</button>
   </form>
 
   <div id="mv-pay" hidden>
+    <p id="mv-plan-pay" class="plan-line" translate="no" hidden></p>
     <button type="button" id="mv-pay-btn">Continue to secure payment</button>
     <p class="muted">Payment is taken by card on Stripe's secure page. We never see your card number.</p>
   </div>
@@ -73,6 +80,7 @@
   <ol id="mv-steps" class="steps" hidden></ol>
   <p id="mv-saved" class="saved" hidden></p>
   <p id="mv-sentto" class="muted" translate="no" hidden></p>
+  <p id="mv-balance" class="plan-line" translate="no" hidden></p>
   <aside id="mv-tip" class="tip" aria-label="While you wait" hidden><span class="tip-kicker">While you wait</span><strong id="mv-tip-title"></strong><span id="mv-tip-text"></span></aside>
   <p id="mv-done" class="done" hidden><a id="mv-done-manage" class="cta" href="manage.html">View my booking</a><a class="cta cta-2" href="https://www.micasadirect.com/guides/bucerias">Explore the Bucerías guide</a><a class="cta cta-2" href="https://www.micasadirect.com/">Back to MiCasaDirect</a></p>
   <ul id="mv-price" class="price"></ul>

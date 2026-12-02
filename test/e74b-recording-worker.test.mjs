@@ -59,7 +59,7 @@ test("runRecordingStep: a refused gate / worker id issues NO query at all", asyn
 const INTENT_ID = "0f8fad5b-d9cb-469f-a165-70867728950e";
 const NOW = Date.UTC(2027, 0, 5, 13, 0, 0);
 const intent = (o = {}) => ({ intentId: INTENT_ID, status: "payment_captured", version: 7, ref: "MV-ABC123", listingId: 990001, from: "2027-02-10", to: "2027-02-14",
-  finalTotalMinor: 123456, capturedMinor: 123456, currency: "USD", reservationId: "88000001", recordedPaymentAt: NOW - 3600000, ...o });
+  finalTotalMinor: 123456, chargeNowMinor: 123456, capturedMinor: 123456, currency: "USD", reservationId: "88000001", recordedPaymentAt: NOW - 3600000, ...o });
 const TITLE = `maraVilla payment mvoch1-${INTENT_ID}`;
 const row = (o = {}) => ({ id: 501, listingMapId: 990001, reservationId: 88000001, type: "charge", title: "Accommodation payment", currency: "USD", paymentMethod: "credit_card",
   amount: 10, status: "paid", paymentProvider: "offline", ...o });

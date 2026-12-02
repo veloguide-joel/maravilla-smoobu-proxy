@@ -20,7 +20,7 @@ const CONFIG_ROUTE = "api/checkout/config.js";   // P4-1: GET { mode, termsVersi
 const INTENT_CLOSURE_STATIC = ["lib/checkout/intent-api-http.js", "lib/checkout/stripe-test-mode.js", "lib/checkout/stripe-webhook-http.js"];
 const INTENT_CLOSURE_DYNAMIC = ["lib/bookability.js", "lib/booking-db/codec.js", "lib/booking-db/config.js", "lib/booking-db/intent-access.js",
   "lib/booking-db/operations.js", "lib/booking-db/pool.js", "lib/booking-db/repo.js", "lib/booking-db/webhooks.js", "lib/checkout/final-price.js",
-  "lib/checkout/intent-api-core.js", "lib/checkout/intent-state.js", "lib/checkout/server-pricer.js", "lib/checkout/tax-policy.js", "lib/checkout/stripe-test-webhook.js",
+  "lib/checkout/intent-api-core.js", "lib/checkout/intent-state.js", "lib/checkout/pay-plan.js", "lib/checkout/server-pricer.js", "lib/checkout/tax-policy.js", "lib/checkout/stripe-test-webhook.js",
   "lib/direct-policy.js", "lib/direct-pricing.js", "lib/hostaway-calendar.js", "lib/hostaway.js", "lib/public-api.js", "lib/quote-public.js"];
 
 const WEBHOOK_CLOSURE = Object.freeze([

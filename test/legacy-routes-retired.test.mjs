@@ -96,6 +96,7 @@ test("the api/ directory contains exactly the expected files", () => {
 // SDK. Creation lives in a library with an injected client and is reachable from no route; the SDK is loaded lazily by
 // the TEST-only webhook wrapper after its gate. Everything else keeps the original E1 rules.
 const E5A_CHECKOUT_CREATE_FILE = "lib/checkout/stripe-test-mode.js";
+const DEP1_BALANCE_LINK_FILE = "lib/checkout/intent-api-core.js";
 const E5A_SDK_LOADER_FILE = "lib/checkout/stripe-webhook-http.js";
 // E6 (offline, gated TEST intent API): the second and last SDK loader; it never names Checkout creation itself.
 const E6_SDK_LOADER_FILE = "lib/checkout/intent-api-http.js";
@@ -105,7 +106,8 @@ test("no deployed code can create Stripe sessions, write the database or call Sm
     .filter((f) => f.endsWith(".js") && !rel(f).endsWith("lib/stripe-checkout-draft.js")); // inert, commented reference only
   for (const f of files) {
     const src = readFileSync(f, "utf8");
-    if (rel(f) !== E5A_CHECKOUT_CREATE_FILE) assert.equal(/checkout\.sessions\.create/.test(src), false, `${rel(f)} contains Checkout Session creation`);
+    // DEP1 (owner decision 2026-12-02): the balance payment page of a deposit booking (Manage booking -> Pay the balance) is the one other creator
+    if (rel(f) !== E5A_CHECKOUT_CREATE_FILE && rel(f) !== DEP1_BALANCE_LINK_FILE) assert.equal(/checkout\.sessions\.create/.test(src), false, `${rel(f)} contains Checkout Session creation`);
     if (![E5A_SDK_LOADER_FILE, E6_SDK_LOADER_FILE].includes(rel(f))) assert.equal(/import\s*\(\s*["']stripe["']\s*\)/.test(src), false, `${rel(f)} loads the Stripe SDK`);
   }
   const forbidden = [

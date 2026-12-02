@@ -69,3 +69,7 @@ a.cta.cta-2 { background: transparent; color: var(--brand); border-color: var(--
 .mg-facts div:first-child { border-top: 0; } .mg-facts dt { color: var(--muted); } .mg-facts dd { margin: 0; text-align: right; font-weight: 600; }
 a.button { display: inline-block; padding: 11px 16px; border-radius: 6px; border: 1px solid var(--fg); color: var(--fg); text-decoration: none; }
 #mg-ref { text-transform: uppercase; }
+/* DEP1: pay 50% now or in full */
+fieldset.plan { display: grid; gap: 8px; margin: 4px 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; }
+fieldset.plan legend { padding: 0 4px; font-weight: 700; color: var(--brand); }
+.plan-line { font-weight: 600; }

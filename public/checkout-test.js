@@ -205,6 +205,7 @@ export function createApi(fetchFn, { timeoutMs = REQUEST_TIMEOUT_MS } = {}) {
 export function createController({ api, store, ui, timers, nav, config, now = () => Date.now() }) {
   let st = store.load();                // { token|null, releaseRequested, polls, uncertain } | null
   let busy = false; let pollTimer = null; let stopped = null; let last = null; let notice = null; let price = null; let returned = false;
+  let payOptions = null; let payPlan = null;   // DEP1: the deposit offer (before details) and the chosen deposit (after); null = full payment as before
   let retry = null;                     // the latched action a FRESH status shows may be explicitly resent ("details" | "release")
   let unreadable = false;               // the LAST status reply carried no recognised status: nothing is claimed about the current state
   let progress = null;                  // C98: the SAFE bookingProgress of the LAST recognised reply (replaced with every status-bearing reply)
@@ -255,7 +256,7 @@ export function createController({ api, store, ui, timers, nav, config, now = ()
       : screen === "payWait" ? "You returned from Stripe. Returning from Stripe proves neither a payment nor a booking, and the server has not reported a result yet, so nothing is known about the payment from this page. Payment is not offered again here. The server's scheduled checks may be delayed. Refresh status only reads the current status; if this does not change, contact the owner."
       : screen === "notChecked" ? "The status check did not succeed (for example too many requests or a server error). This page claims nothing about the current state. Wait, then use Refresh status."
       : d ? d.text : "";
-    ui.render({ screen, title, text, price, notice, busy, polling: pollTimer !== null, pollStopped: lost ? null : stopped,   // lost: no "use Refresh" hint (Refresh is not offered)
+    ui.render({ screen, title, text, price, payOptions, payPlan, notice, busy, polling: pollTimer !== null, pollStopped: lost ? null : stopped,   // lost: no "use Refresh" hint (Refresh is not offered)
       canRefresh: !!(st && st.token) && !busy && !lost,
       latch: latch(), retry: lost || waitingPay ? null : retry, canPay: payEligible(),   // payWait: only Refresh (the details form is not shown there)
       termsVersion: config.termsVersion || null, listingId: config.listingId, currency: config.currency,
@@ -293,11 +294,25 @@ export function createController({ api, store, ui, timers, nav, config, now = ()
       .map((l) => ({ label: l.label.slice(0, 120), amountMinor: l.amountMinor })) : [];
     return { currency: p.currency.slice(0, 3), totalMinor: p.totalMinor, lines };
   }
+  // DEP1: strictly shaped copies of the server's deposit offer / chosen plan (anything malformed = none = full payment)
+  const dateOk = (d) => typeof d === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d);
+  function optionsFrom(o) {
+    if (!o || typeof o !== "object" || o.depositAvailable !== true || !o.deposit || typeof o.deposit !== "object") return null;
+    const d = o.deposit;
+    if (!Number.isSafeInteger(d.nowMinor) || !Number.isSafeInteger(d.balanceMinor) || d.nowMinor <= 0 || d.balanceMinor <= 0 || !dateOk(d.balanceDueOn)) return null;
+    return { depositAvailable: true, deposit: { nowMinor: d.nowMinor, balanceMinor: d.balanceMinor, balanceDueOn: d.balanceDueOn } };
+  }
+  function planFrom(o) {
+    if (!o || typeof o !== "object" || o.plan !== "deposit" || !Number.isSafeInteger(o.paidNowMinor) || !Number.isSafeInteger(o.balanceMinor) || !dateOk(o.balanceDueOn)) return null;
+    return { plan: "deposit", paidNowMinor: o.paidNowMinor, balanceMinor: o.balanceMinor, balanceDueOn: o.balanceDueOn };
+  }
   function absorb(r) {                          // a status-bearing reply
     const s = safeStatus(r.body && r.body.status);
     if (s) { last = s; progress = safeProgress(r.body && r.body.bookingProgress); }   // status + projection change TOGETHER (never a stale mix)
     const p = priceFrom(r.body && r.body.price);
     if (p) price = p;
+    const o = optionsFrom(r.body && r.body.payOptions); if (o) payOptions = o;
+    const pp = planFrom(r.body && r.body.payPlan); if (pp) payPlan = pp;
     return s;
   }
   function stopPolling(reason) { if (pollTimer !== null) timers.clearTimeout(pollTimer); pollTimer = null; stopped = reason; }
@@ -371,7 +386,8 @@ export function createController({ api, store, ui, timers, nav, config, now = ()
     st.releaseRequested = true; clearLatch();
     const s = absorb(r); setNotice({ level: "info", code: "RELEASE_REQUESTED", text: "Release requested. It is queued, not done." }, s); view(); schedule(); view();
   }
-  const detailsBody = ({ firstName, lastName, email, phone }) => ({ firstName, lastName, email, termsVersion: config.termsVersion, ...(phone ? { phone } : {}) });
+  const detailsBody = ({ firstName, lastName, email, phone, payPlan: plan }) => ({ firstName, lastName, email, termsVersion: config.termsVersion, ...(phone ? { phone } : {}),
+    ...(plan === "deposit" && payOptions ? { payPlan: "deposit" } : {}) });   // DEP1: only when offered and chosen
 
   return {
     get state() { return { st, last, busy, polling: pollTimer !== null, stopped, notice, retry }; },
@@ -408,7 +424,7 @@ export function createController({ api, store, ui, timers, nav, config, now = ()
       view();
     },
     /** explicit reset after an unknown create: the guest acknowledges a possible prior TEST intent */
-    acknowledgeUncertainCreate() { if (latch() !== "create") return; armed = null; lost = false; statusFailed = false; store.clear(); st = null; last = null; progress = null; price = null; setNotice(null); view(); },
+    acknowledgeUncertainCreate() { if (latch() !== "create") return; armed = null; lost = false; statusFailed = false; store.clear(); st = null; last = null; progress = null; price = null; payOptions = null; payPlan = null; setNotice(null); view(); },
     async details(form) {
       if (!st || !st.token || latch() || unreadable) return;
       if (!config.termsVersion) { setNotice({ level: "error", code: "TERMS_NOT_CONFIGURED", text: "This TEST page has no terms version configured; details cannot be sent." }); view(); return; }
@@ -467,7 +483,7 @@ export function createController({ api, store, ui, timers, nav, config, now = ()
       } else if (retry === "release") await sendRelease();
     },
     async refresh() { stopPolling(null); await readStatus({ auto: false }); },
-    startOver() { armed = null; lost = false; statusFailed = false; returnedComplete = false; stopPolling(null); store.clear(); st = null; last = null; progress = null; price = null; retry = null; unreadable = false; setNotice(null); view(); }
+    startOver() { armed = null; lost = false; statusFailed = false; returnedComplete = false; stopPolling(null); store.clear(); st = null; last = null; progress = null; price = null; payOptions = null; payPlan = null; retry = null; unreadable = false; setNotice(null); view(); }
   };
 }
 

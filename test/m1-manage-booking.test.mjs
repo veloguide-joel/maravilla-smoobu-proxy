@@ -143,5 +143,7 @@ test("page markup: same strict CSP and no-referrer as checkout, no inline script
   assert.match(html, /<meta name="referrer" content="no-referrer">/); assert.match(html, /<meta name="robots" content="noindex, nofollow">/);
   assert.doesNotMatch(html, /<script(?![^>]*src=)|<style|\son[a-z]+=|style="/);
   assert.doesNotMatch(js, /localStorage|sessionStorage|document\.cookie|innerHTML|step: "(pay|details|release|create)"/);
-  assert.equal((js.match(/intent-step/g) || []).length, 1, "the page calls the step route in one place, for lookup only");
+  // DEP1: + "Pay the balance" (step "balance": the server opens a Stripe page for a declined balance; nothing on this page changes a booking)
+  assert.equal((js.match(/intent-step/g) || []).length, 2, "the page calls the step route for lookup and for the balance page only");
+  assert.deepEqual([...js.matchAll(/step: "([a-z]+)"/g)].map((m) => m[1]).sort(), ["balance", "lookup"]);
 });
