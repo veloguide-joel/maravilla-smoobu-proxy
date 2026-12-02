@@ -768,7 +768,7 @@ test("P2d-3 SQL: the v3 claim refuses an unknown copy contract before anything e
 // ---------------------------------------------------------------------------------------------
 // DEP1 (0037): a 50% deposit booking through the SAME accepted workers. The reservation carries the FULL total; authorization, capture,
 // ledger and the Hostaway offline charge carry the deposit (half rounded up); the confirmation facts add the split.
-async function depositBooking(w, { arrival = "2027-06-01", nights = 3 } = {}) {
+async function depositBooking(w, { arrival = "2027-06-01", nights = 3, guest = F.GUEST } = {}) {
   lane += 1;
   const stay = { from: addDays(arrival, 6 * lane), to: addDays(arrival, 6 * lane + nights), guests: 2 };
   const base = Date.now() - 20 * MIN;
@@ -778,7 +778,7 @@ async function depositBooking(w, { arrival = "2027-06-01", nights = 3 } = {}) {
   w.calls.length = 0;
   const intent = await createIntentRecord(db.app, { ref: F.nextRef(), accessTokenHash: F.tokenHash(), environment: "test", now: base, listingId: L_ID, ...stay });
   F.ok(await applyEvent(db.app, intent.id, { type: "PRICE_CONFIRMED", price: priced.price }, { now: base, actor: "guest" }));
-  const d = await collectGuestDetails(db.app, intent.id, F.GUEST, { now: base + SEC, termsVersion: "terms-2026-10", payPlan: "deposit" });
+  const d = await collectGuestDetails(db.app, intent.id, guest, { now: base + SEC, termsVersion: "terms-2026-10", payPlan: "deposit" });
   return { intent, d, priced, stay, base };
 }
 test("DEP1 deposit: authorize + capture + record the deposit; the reservation is the full total; facts carry the split; the database refuses a deposit within 90 days", async () => {
@@ -821,5 +821,95 @@ test("DEP1 deposit: authorize + capture + record the deposit; the reservation is
   assert.deepEqual([near.d.ok, near.d.error], [false, "DEPOSIT_NOT_ELIGIBLE"]);
   assert.equal((await one("SELECT pay_plan, state FROM booking.intents WHERE id = $1", [near.intent.id])).pay_plan, "full");
   // full-payment envelopes are unchanged (no deposit keys)
+  assert.equal(netAttempts, 0);
+});
+
+// DEP1 stage 2: the balance step of the runner (0038), fake Stripe / Hostaway / e-mail
+async function confirmedDeposit() {
+  const w = world({ nightly: 271 });
+  const { intent, priced, base } = await depositBooking(w, { guest: { ...F.GUEST, email: "dep.guest@example.invalid" } });   // in the TEST recipient scope
+  const total = priced.price.finalTotalMinor; const dep = Math.ceil(total / 2);
+  const b = F.ok(await beginPayStep(db.app, intent.id, { now: base + 2 * SEC }));
+  const op = await claimNextOperation(db.app, { workerId: "w-pay", now: base + 2 * SEC, intentId: intent.id, opTypes: ["stripe.create_checkout_session"] });
+  const sessionId = `cs_test_bal${lane}`;
+  F.ok(await completeOperation(db.app, op.id, { workerId: "w-pay", now: base + 2 * SEC, outcome: { status: "succeeded", resultRef: sessionId } }));
+  F.ok(await recordCheckoutSession(db.app, intent.id, b.attempt.id, { sessionId, expiresAt: base + 30 * MIN, now: base + 2 * SEC }));
+  const piId = `pi_test_bal${lane}`; const captureBefore = Math.floor((base + 7 * DAY) / 1000) * 1000;
+  F.ok(await applyEvent(db.app, intent.id, { type: "PAYMENT_AUTHORIZED", id: `evt_auth_${piId}`, paymentIntentId: piId, sessionId, amountMinor: dep,
+    currency: "usd", livemode: false, authorizationCreatedAt: base + 3 * SEC, captureBefore }, { now: base + 4 * SEC, actor: "webhook" }));
+  const pa = (await db.app.query("SELECT id FROM booking.payment_attempts WHERE intent_id = $1 AND status = 'completed'", [intent.id])).rows[0].id;
+  w.pis.set(piId, { id: piId, intentId: intent.id, attemptId: pa, status: "requires_capture", amount: dep, received: 0, chargeId: `ch_test_bal${lane}`, captureBeforeSec: captureBefore / 1000 });
+  const r = await coord(w, { id: intent.id, ref: intent.ref, base }).run();
+  assert.equal(r.outcome, "CONFIRMED", JSON.stringify(r));
+  return { id: intent.id, ref: intent.ref, total, dep, piId, rid: String([...w.res.values()][0].id) };
+}
+function fakeBalance(mode) {
+  const f = { calls: [], charge: mode, link: "open" };
+  f.dep = { chargeBalance: async (row, claim) => { f.calls.push(["charge", claim.idempotencyKey, claim.amountMinor, claim.depositPi]);
+      return f.charge === "paid" ? { outcome: "paid", pi: "pi_test_balance1", chargeRef: "ch_3TestBalance1", amountMinor: claim.amountMinor }
+        : f.charge === "failed" ? { outcome: "failed", code: "CARD_DECLINED" } : { outcome: "unknown", code: "NO_ANSWER" }; },
+    readLinkSession: async (row) => { f.calls.push(["link", row.linkSessionId]); return f.link === "paid" ? { kind: "paid", pi: "pi_test_link1", amountMinor: row.amountMinor } : { kind: "open" }; },
+    recordInHostaway: async (row) => { f.calls.push(["hostaway", row.reservationId, row.amountMinor]); return { id: "777001" }; },
+    sendGuest: async (kind, row) => { f.calls.push(["guest", kind, row.email]); return true; },
+    sendOwner: async (row) => { f.calls.push(["owner", row.ref]); return true; } };
+  return f;
+}
+test("DEP1 balance: confirmed deposit -> scheduled; due -> ONE charge (key bal:<id>:1) -> paid -> receipt + Hostaway record once; declined -> failure e-mail, reminder after 3 days, owner after 7, paid through the link", async () => {
+  const cfg = { mode: "test", workerId: "mv-bal", listings: usd([606998]), notBefore: new Date(Date.now() + DAY).toISOString(), maxIntents: 10 };
+  const A = await confirmedDeposit();
+  const row = await one("SELECT state, amount_minor, to_char(due_on, 'YYYY-MM-DD') AS due FROM booking.balance_payments WHERE intent_id = $1", [A.id]);
+  assert.deepEqual([row.state, Number(row.amount_minor)], ["scheduled", A.total - A.dep]);
+  const fa = fakeBalance("paid");
+  let r = await runPipelineOnce(db.app, cfg, { ...wiring([]), balance: fa.dep });
+  assert.equal(fa.calls.length, 0, "not due yet: nothing happens");
+  assert.equal(r.balances.code, "DONE");
+  await db.owner.query("UPDATE booking.balance_payments SET due_on = (now() AT TIME ZONE 'America/Mexico_City')::date WHERE intent_id = $1", [A.id]);
+  r = await runPipelineOnce(db.app, cfg, { ...wiring([]), balance: fa.dep });
+  assert.deepEqual(fa.calls, [["charge", `bal:${A.id}:1`, A.total - A.dep, A.piId]]);
+  assert.equal(r.balances.charged, 1);
+  assert.equal((await one("SELECT state FROM booking.balance_payments WHERE intent_id = $1", [A.id])).state, "paid");
+  fa.calls.length = 0;
+  r = await runPipelineOnce(db.app, cfg, { ...wiring([]), balance: fa.dep });
+  assert.deepEqual(fa.calls.map((c) => c.slice(0, 2)), [["hostaway", A.rid], ["guest", "receipt"]]);
+  fa.calls.length = 0;
+  await runPipelineOnce(db.app, cfg, { ...wiring([]), balance: fa.dep });
+  assert.deepEqual(fa.calls, [], "receipt and Hostaway record happen once");
+
+  // declined card
+  const B = await confirmedDeposit(); const fb = fakeBalance("failed");
+  await db.owner.query("UPDATE booking.balance_payments SET due_on = (now() AT TIME ZONE 'America/Mexico_City')::date WHERE intent_id = $1", [B.id]);
+  r = await runPipelineOnce(db.app, cfg, { ...wiring([]), balance: fb.dep });
+  assert.equal(r.balances.failed, 1);
+  assert.deepEqual((await one("SELECT state, failure_code FROM booking.balance_payments WHERE intent_id = $1", [B.id])), { state: "failed", failure_code: "CARD_DECLINED" });
+  fb.calls.length = 0;
+  await runPipelineOnce(db.app, cfg, { ...wiring([]), balance: fb.dep });
+  assert.deepEqual(fb.calls.map((c) => c.slice(0, 2)), [["guest", "failure"]]);
+  fb.calls.length = 0;
+  await runPipelineOnce(db.app, cfg, { ...wiring([]), balance: fb.dep });
+  assert.deepEqual(fb.calls, [], "no second charge, no repeated e-mail");
+  await db.owner.query("UPDATE booking.balance_payments SET failure_sent_at = failure_sent_at - interval '3 days 1 minute' WHERE intent_id = $1", [B.id]);
+  await runPipelineOnce(db.app, cfg, { ...wiring([]), balance: fb.dep });
+  assert.deepEqual(fb.calls.map((c) => c.slice(0, 2)), [["guest", "reminder"]]);
+  fb.calls.length = 0;
+  await db.owner.query("UPDATE booking.balance_payments SET failure_sent_at = failure_sent_at - interval '4 days' WHERE intent_id = $1", [B.id]);
+  await runPipelineOnce(db.app, cfg, { ...wiring([]), balance: fb.dep });
+  assert.deepEqual(fb.calls.map((c) => c[0]), ["owner"]);
+  // the guest opens the payment page, then pays: the runner sees the session paid
+  assert.equal((await db.app.query("SELECT booking.balance_link_record($1, 'cs_test_link1') AS ok", [B.id])).rows[0].ok, true);
+  fb.link = "paid"; fb.calls.length = 0;
+  r = await runPipelineOnce(db.app, cfg, { ...wiring([]), balance: fb.dep });
+  assert.equal(r.balances.linkPaid, 1);
+  assert.deepEqual((await one("SELECT state, paid_via FROM booking.balance_payments WHERE intent_id = $1", [B.id])), { state: "paid", paid_via: "link" });
+  fb.calls.length = 0;
+  await runPipelineOnce(db.app, cfg, { ...wiring([]), balance: fb.dep });
+  assert.deepEqual(fb.calls.map((c) => c.slice(0, 2)), [["hostaway", B.rid], ["guest", "receipt"]]);
+  // no answer from Stripe: the claim stays, a second runner does not charge while it is held
+  const C = await confirmedDeposit(); const fc = fakeBalance("unknown");
+  await db.owner.query("UPDATE booking.balance_payments SET due_on = (now() AT TIME ZONE 'America/Mexico_City')::date WHERE intent_id = $1", [C.id]);
+  r = await runPipelineOnce(db.app, cfg, { ...wiring([]), balance: fc.dep });
+  assert.equal(r.balances.unknown, 1);
+  fc.calls.length = 0;
+  await runPipelineOnce(db.app, cfg, { ...wiring([]), balance: fc.dep });
+  assert.deepEqual(fc.calls, [], "claimed: not charged again within 15 minutes");
   assert.equal(netAttempts, 0);
 });

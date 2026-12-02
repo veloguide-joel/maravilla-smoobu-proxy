@@ -167,7 +167,7 @@ export function createWiring(o) {
         || !Number.isSafeInteger(ch.amount_refunded) || ch.amount_refunded < 0) return freeze({ kind: "unknown" });
     return ch.amount_refunded === 0 ? freeze({ kind: "none" }) : freeze({ kind: "refunded", amountMinor: ch.amount_refunded, chargeRef: ch.id });
   }
-  return freeze({ buildPhases, readReservationStatus, readRefund });
+  return freeze({ buildPhases, readReservationStatus, readRefund, hostawaySend });   // DEP1: the balance step records through the same transport
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

@@ -104,8 +104,11 @@ export async function runPipelineOnce(pool, cfgIn, deps = {}) {
   const cancellations = { code: null, upcoming: 0, checked: 0, recorded: 0, unknown: 0, attention: 0 };
   // XC2: refunds seen in Stripe and guest e-mails for recorded cancellations. code: null | FOLLOWUP_NOT_WIRED | FOLLOWUP_NOT_INSTALLED | DONE | NEEDS_REVIEW
   const followups = { code: null, open: 0, refundsChecked: 0, refundsRecorded: 0, emailsSent: 0, held: 0, unknown: 0, attention: 0 };
+  // DEP1: balances of deposit bookings (present in the result only when the balance step is wired). code: null | BALANCE_NOT_INSTALLED | DONE | NEEDS_REVIEW
+  const balances = { code: null, worked: 0, charged: 0, failed: 0, unknown: 0, linkPaid: 0, recorded: 0, emails: 0, ownerAlerts: 0, attention: 0 };
   const out = (outcome, code) => freeze({ version: MV_PIPELINE_VERSION, mode: v.ok ? v.cfg.mode : null, outcome, code,
-    counts: freeze({ ...counts }), intents: freeze(intents.map(freeze)), confirmations: freeze({ ...confirmations }), cancellations: freeze({ ...cancellations }), followups: freeze({ ...followups }) });
+    counts: freeze({ ...counts }), intents: freeze(intents.map(freeze)), confirmations: freeze({ ...confirmations }), cancellations: freeze({ ...cancellations }), followups: freeze({ ...followups }),
+    ...(deps.balance ? { balances: freeze({ ...balances }) } : {}) });
   if (!v.ok) return out("REFUSED", v.code);
   if (typeof deps.buildPhases !== "function") return out("REFUSED", "PROVIDER_WIRING_REQUIRED");
   const cfg = v.cfg;
@@ -220,13 +223,60 @@ export async function runPipelineOnce(pool, cfgIn, deps = {}) {
         followups.code = followups.attention > 0 ? "NEEDS_REVIEW" : "DONE";
       }
     }
-    const bad = counts.stopped + counts.attention + confirmations.attention + cancellations.attention + followups.attention;
-    const worked = counts.candidates + confirmations.candidates + cancellations.recorded + followups.refundsRecorded + followups.emailsSent;
+    // ---- DEP1: balances (90 days before arrival). A charge is claimed in the database first (one idempotency key per booking, at most
+    // 3 attempts); a definite refusal is "failed" (the guest gets the payment link), no answer leaves the claim to lapse and retry later.
+    // Then, per booking and at most once each: receipt, Hostaway record, failure e-mail, reminder after 3 days, owner alert after 7 days.
+    if (deps.balance) await runBalanceStep(client, cfg, deps.balance, balances);
+    const bad = counts.stopped + counts.attention + confirmations.attention + cancellations.attention + followups.attention + balances.attention;
+    const worked = counts.candidates + confirmations.candidates + cancellations.recorded + followups.refundsRecorded + followups.emailsSent + balances.worked;
     return out(bad > 0 ? "ATTENTION" : "OK", bad > 0 ? "NEEDS_REVIEW" : worked === 0 ? "NOTHING_TO_DO" : "DONE");
   } finally {
     if (locked) await client.query("SELECT pg_advisory_unlock(hashtext($1), 0)", [LOCK_NAME]).catch(() => {});
     client.release();
   }
+}
+
+export const MAX_BALANCES = 10;        // balance rows worked per run
+async function runBalanceStep(client, cfg, b, balances) {
+  let rows = null;
+  try {
+    await client.query("SELECT booking.balance_sync_cancellations()");
+    rows = (await client.query("SELECT booking.balance_work($1, $2::int[]) AS w", [cfg.mode, cfg.listingIds])).rows.map((r) => r.w);
+  } catch { rows = null; }
+  if (rows === null) { balances.code = "BALANCE_NOT_INSTALLED"; return; }
+  const q1 = async (sql, p) => { try { return (await client.query(sql, p)).rows[0].r; } catch { return null; } };
+  for (const row of rows.slice(0, MAX_BALANCES)) {
+    balances.worked += 1;
+    if (row.chargeDue) {
+      const claim = await q1("SELECT booking.balance_claim($1, $2) AS r", [row.intentId, cfg.workerId]);
+      if (claim && claim.status === "claimed") {
+        let res = null; try { res = await b.chargeBalance(row, claim); } catch { res = null; }
+        const o = res && res.outcome;
+        const settled = await q1("SELECT booking.balance_settle($1, $2, $3, $4, $5, $6, $7) AS r",
+          [row.intentId, cfg.workerId, o === "paid" || o === "failed" ? o : "unknown", res && res.pi ? res.pi : null, res && res.chargeRef ? res.chargeRef : null,
+            res && Number.isSafeInteger(res.amountMinor) ? res.amountMinor : null, res && res.code ? res.code : null]);
+        if (o === "paid" && settled === "PAID") balances.charged += 1;
+        else if (o === "failed" && settled === "FAILED") balances.failed += 1;
+        else if (o === "paid" || o === "failed") balances.attention += 1;             // the provider answered but the record did not take: a person looks
+        else balances.unknown += 1;
+      } else if (!claim || claim.status === "refused") balances.attention += 1;
+      continue;                                                                       // e-mails and records follow in a later run, from the settled row
+    }
+    if (row.linkCheckDue) {
+      let s = null; try { s = await b.readLinkSession(row); } catch { s = null; }
+      if (s && s.kind === "paid") { if ((await q1("SELECT booking.balance_link_paid($1, $2, $3, $4) AS r", [row.intentId, row.linkSessionId, s.pi, s.amountMinor])) === true) { balances.linkPaid += 1; continue; } balances.attention += 1; }
+    }
+    const mark = (what, ref = null) => q1("SELECT booking.balance_mark($1, $2, $3) AS r", [row.intentId, what, ref]);
+    if (row.hostawayDue) { let h = null; try { h = await b.recordInHostaway(row); } catch { h = null; } if (h && h.id && (await mark("hostaway", h.id)) === true) balances.recorded += 1; else balances.unknown += 1; }
+    for (const [due, kind] of [["receiptDue", "receipt"], ["failureDue", "failure"], ["reminderDue", "reminder"]]) {
+      if (!row[due]) continue;
+      if (row.recipientOk !== true) { await mark(kind); continue; }                   // outside the recipient scope: nothing is sent (the owner alert covers a failure)
+      let ok = false; try { ok = await b.sendGuest(kind, row); } catch { ok = false; }
+      if (ok && (await mark(kind)) === true) balances.emails += 1; else balances.unknown += 1;
+    }
+    if (row.ownerDue) { let ok = false; try { ok = await b.sendOwner(row); } catch { ok = false; } if (ok && (await mark("owner")) === true) balances.ownerAlerts += 1; else balances.unknown += 1; }
+  }
+  balances.code = balances.attention > 0 ? "NEEDS_REVIEW" : "DONE";
 }
 
 export const exitCodeFor = (result) => (result && (result.outcome === "OK" || result.outcome === "BUSY") ? 0 : 1);
@@ -304,7 +354,14 @@ export async function main(env = process.env, out = (line) => process.stdout.wri
     const resendKey = typeof env[RESEND_KEY_ENV] === "string" && env[RESEND_KEY_ENV] !== "" ? env[RESEND_KEY_ENV] : null;   // optional: absent = confirmations not wired
     const conf = resendKey === null ? {} : createConfirmationWiring({ mode: p.wiring.mode, pool, resendKey, runId: p.wiring.runId });
     const notice = resendKey === null ? {} : createNoticeWiring({ mode: p.wiring.mode, pool, resendKey, workerId: p.cfg.workerId });   // XC2: same optional key
-    return say(await runPipelineOnce(pool, p.cfg, { ...wiring, ...conf, ...notice }));
+    // DEP1: the balance step uses the pipeline's own Stripe key and Hostaway transport. On by default (it does nothing until a deposit
+    // booking's balance is due, and reports BALANCE_NOT_INSTALLED before 0038); MV_PIPELINE_BALANCE=off turns it off.
+    let balance = {};
+    if (env.MV_PIPELINE_BALANCE !== "off") {
+      const { createBalanceWiring } = await import("./balance-wiring.mjs");
+      balance = { balance: createBalanceWiring({ mode: p.wiring.mode, stripeKey: p.wiring.stripeKey, resendKey, hostawaySend: wiring.hostawaySend }) };
+    }
+    return say(await runPipelineOnce(pool, p.cfg, { ...wiring, ...conf, ...notice, ...balance }));
   } catch (e) {
     return say({ version: MV_PIPELINE_VERSION, outcome: "REFUSED", code: safe(e && e.code, "RUNNER_FAILED") });
   } finally { if (pool) await pool.end().catch(() => {}); }

@@ -100,7 +100,7 @@ test("e-mail: a deposit booking states the total, the deposit paid today and the
   assert.equal(en.ok, true);
   assert.match(en.copy.text, /Total for your stay: \$1,000\.01 USD \(taxes included\)/);
   assert.match(en.copy.text, /Payment received today: \$500\.01 USD \(50% deposit\)/);
-  assert.match(en.copy.text, /Balance: \$500\.00 USD, charged automatically to the same card on Sunday, January 10, 2027\./);
+  assert.match(en.copy.text, /Balance: \$500\.00 USD, charged automatically to the same card on Sunday, January 10, 2027\. We will send you a receipt\./);
   const es = renderBookingConfirmationV3({ template: "booking_confirmed", locale: "es", facts: DEP, home: "Casa Victoria - Villa A" });
   assert.match(es.copy.text, /Pago recibido hoy: \$500\.01 USD \(depósito del 50%\)/);
   const full = renderBookingConfirmationV3({ template: "booking_confirmed", locale: "en", facts: F7, home: "Casa Victoria - Villa A" });

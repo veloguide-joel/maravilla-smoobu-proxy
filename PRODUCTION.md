@@ -680,3 +680,23 @@ Backlog decided today:
 - Spanish version of MiCasaDirect: language in the URL (`/en`, `/es`), one text file with both languages, EN/ES toggle, hreflang and sitemap entries; language carried into checkout, e-mail and manage page; Spanish listing text kept on our side. Prices stay in USD. Planned for the week of 2026-12-07.
 - Until then: small improvements from guest and family feedback.
 - Next on maraVilla: building pages (Casa Phemilia as the template).
+
+## 2026-12-02 — DEP1: 50% deposit, balance 90 days before arrival (built; NOT on TEST or LIVE yet)
+Owner decision (Joel, 2026-12-02): "under 90 days: 100%; more than 90 days: 50% now and the balance 90 days before". Choices, all as
+suggested: balance date exactly 90 days before arrival; failed balance = payment link to the guest, reminder after 3 days, owner alert
+after 7 days, nothing cancelled automatically; cancellation policy unchanged and applied to what was actually paid; the guest may always
+pay in full. Eligible when arrival is MORE than 90 days away (at exactly 90 the balance would be due the same day, so full payment).
+- Stage 1 (PR #330 branch `dep1`): migration 0037 (`pay_plan`, `booking.plan_charge_minor`, guard on the database clock; every
+  "money paid at checkout" check compares with the plan's charge; deposit facts in the bcc-v3 envelope). Checkout page offer; the
+  Stripe session saves the card (`setup_future_usage=off_session`, `customer_creation=always`). Off until `MV_CHECKOUT_DEPOSIT=on`.
+- Stage 2 (same branch): migration 0038 (`booking.balance_payments`, scheduled by trigger when a deposit booking is confirmed;
+  claim / settle / mark / link functions). Runner step (`scripts/balance-wiring.mjs`): off-session charge with ONE idempotency key per
+  booking (`bal:<intent>:1`, at most 3 attempts), Hostaway offline charge "MiCasaDirect balance mvbal1-<intent>", receipt / failure /
+  reminder / owner e-mails. Manage booking: balance line and "Pay the balance" (Stripe Checkout for exactly the balance; the runner
+  reads the session). `MV_PIPELINE_BALANCE=off` turns the step off.
+- Order to go live: apply 0037 + 0038 (TEST, then LIVE), deploy code, then set `MV_CHECKOUT_DEPOSIT=on`. Code before the migrations
+  breaks the recording claim (it calls `booking.plan_charge_minor`).
+- Stripe keys to check (owner): the pipeline's restricted LIVE key must allow PaymentIntents write (off-session charge) and Checkout
+  Sessions read (payment-link check); the checkout key must allow creating a Checkout Session with a new Customer.
+- Known limit: refunds stay manual. The automatic refund check (XC2) reads the deposit's charge only; when a guest who also paid the
+  balance cancels, both charges are refunded by hand in Stripe and the balance refund is not read automatically.

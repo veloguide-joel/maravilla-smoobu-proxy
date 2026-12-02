@@ -24,8 +24,23 @@ export const NOTICES = Object.freeze({
   INPUT: "Please check the booking reference (it starts with MV-) and the email address.",
   BOOKING_NOT_FOUND: "We could not find a confirmed booking with that reference and email. Check both against your confirmation email. If you paid in the last few minutes, your booking may still be confirming.",
   RATE_LIMITED: "Too many tries. Please wait a few minutes and try again.",
-  UNAVAILABLE: "We could not check right now. Please try again in a moment."
+  UNAVAILABLE: "We could not check right now. Please try again in a moment.",
+  BALANCE_NOT_PAYABLE: "This balance cannot be paid online right now. Please write to info@micasadirect.com.",
+  BALANCE_PAYMENT_RECEIVED: "We have received your balance payment. It can take a few minutes to show here."
 });
+/** DEP1: ask for a secure Stripe page for the balance. -> { ok:true, url } | { ok:false, notice } */
+export async function balancePage(fetchFn, ref, email) {
+  let res;
+  try {
+    res = await fetchFn("/api/checkout/intent-step", { method: "POST", headers: { "Content-Type": "application/json" }, cache: "no-store",
+      credentials: "omit", referrerPolicy: "no-referrer", body: JSON.stringify({ step: "balance", ref, email }) });
+  } catch { return { ok: false, notice: "UNAVAILABLE" }; }
+  let body = null; try { body = await res.json(); } catch { body = null; }
+  if (res.status === 200 && body && typeof body.checkoutUrl === "string" && /^https:\/\/checkout\.stripe\.com\//.test(body.checkoutUrl)) return { ok: true, url: body.checkoutUrl };
+  if (res.status === 409 && body && (body.code === "BALANCE_PAYMENT_RECEIVED" || body.code === "BALANCE_NOT_PAYABLE")) return { ok: false, notice: body.code };
+  if (res.status === 429) return { ok: false, notice: "RATE_LIMITED" };
+  return { ok: false, notice: "UNAVAILABLE" };
+}
 /** One lookup. Returns { ok:true, booking } or { ok:false, notice } (a NOTICES key). Never throws. */
 export async function lookup(fetchFn, ref, email) {
   let res;
@@ -52,8 +67,18 @@ export const nightsBetween = (from, to) => Math.round((Date.parse(`${to}T00:00:0
 export const REFUND_TEXT = Object.freeze({ pending: "Refund: being arranged. We will confirm by email.", none: "Refund: none under the cancellation policy.",
   partial: "Refund: a partial refund has been made.", full: "Refund: a full refund has been made." });
 /** What the booking section shows (pure). `homeName` is null when the public listing feed could not name the home. */
+/** DEP1: the deposit / balance line of a deposit booking */
+export function balanceText(b, price) {
+  const p = b.payPlan; const bal = b.balance; const cur = price ? price.currency : "USD";
+  if (!p || p.plan !== "deposit" || !Number.isInteger(p.paidNowMinor)) return null;
+  const paid = `Deposit paid: ${formatMoney(p.paidNowMinor, cur)}.`;
+  if (bal && bal.status === "paid") return `${paid} Balance paid: ${formatMoney(bal.amountMinor, cur)}. Your booking is paid in full.`;
+  if (bal && bal.status === "due") return `${paid} The balance of ${formatMoney(bal.amountMinor, cur)} is due. The card on file was declined, so please pay it here.`;
+  return `${paid} The balance of ${formatMoney(p.balanceMinor, cur)} will be charged to the same card on ${longDate(p.balanceDueOn)}.`;
+}
 export function viewOf(b, homeName) {
   const cancelled = b.stage === "cancelled";
+  const deposit = !!(b.payPlan && b.payPlan.plan === "deposit");
   const price = b.price && Number.isInteger(b.price.totalMinor) && typeof b.price.currency === "string" ? b.price : null;
   return {
     status: cancelled ? "This booking was cancelled." : "Your booking is confirmed.", cancelled,
@@ -61,7 +86,8 @@ export function viewOf(b, homeName) {
     nights: String(nightsBetween(b.from, b.to)), guests: String(b.guests),
     lines: price ? (Array.isArray(price.lines) ? price.lines : []).filter((l) => l && typeof l.label === "string" && Number.isInteger(l.amountMinor))
       .map((l) => `${l.label}: ${formatMoney(l.amountMinor, price.currency)}`) : [],
-    total: price ? `Total paid: ${formatMoney(price.totalMinor, price.currency)}` : null,
+    total: price ? `${deposit ? "Total for your stay" : "Total paid"}: ${formatMoney(price.totalMinor, price.currency)}` : null,
+    balance: !cancelled && deposit ? balanceText(b, price) : null, canPayBalance: !cancelled && deposit && !!b.balance && b.balance.status === "due",
     refund: cancelled && b.refund && Number.isInteger(b.refund.amountMinor) && b.refund.amountMinor > 0 && typeof b.refund.currency === "string"
       ? `Refunded: ${formatMoney(b.refund.amountMinor, b.refund.currency)} to the card you paid with.`
       : cancelled && typeof b.refundStatus === "string" && Object.hasOwn(REFUND_TEXT, b.refundStatus) ? REFUND_TEXT[b.refundStatus] : null
@@ -92,7 +118,7 @@ export function startManage(doc, win) {
   fetchFn("/api/checkout/config", { method: "GET", credentials: "omit" }).then((r) => (r.status === 200 ? r.json() : null)).then((c) => { if (c && c.mode === "test") show("mv-test-banner", true); }).catch(() => {});
   const pre = refFromHash(win.location.hash);
   if (pre) $("mg-ref").value = pre;
-  let busy = false;
+  let busy = false; let lastLookup = null;   // DEP1: the ref + e-mail of the booking on screen (memory only), for "Pay the balance"
   $("mg-form").addEventListener("submit", async (e) => {
     e.preventDefault();
     if (busy) return;
@@ -110,10 +136,20 @@ export function startManage(doc, win) {
     for (const t of v.lines) { const li = doc.createElement("li"); li.textContent = t; ul.append(li); }
     if (v.total) { const li = doc.createElement("li"); li.className = "total"; li.textContent = v.total; ul.append(li); }
     $("mg-refund").textContent = v.refund || ""; show("mg-refund", !!v.refund);
+    $("mg-balance-text").textContent = v.balance || ""; show("mg-balance", !!v.balance); show("mg-paybal", v.canPayBalance === true);
+    lastLookup = { ref, email };
     show("mg-actions", !v.cancelled);
     $("mg-change").href = requestLink("change", v); $("mg-cancel").href = requestLink("cancel", v);
     show("mg-form", false); show("mg-intro", false); show("mg-booking", true);
     $("mg-title").textContent = "My booking"; $("mg-title").focus();
+  });
+  $("mg-paybal").addEventListener("click", async () => {
+    if (busy || !lastLookup) return;
+    busy = true; $("mg-paybal").disabled = true; notice(null);
+    const r = await balancePage(fetchFn, lastLookup.ref, lastLookup.email);
+    busy = false; $("mg-paybal").disabled = false;
+    if (r.ok) { win.location.assign(r.url); return; }
+    notice(r.notice);
   });
   $("mg-again").addEventListener("click", () => { $("mg-email").value = ""; show("mg-booking", false); show("mg-form", true); show("mg-intro", true); $("mg-title").textContent = "Find my booking"; notice(null); $("mg-ref").focus(); });
 }
