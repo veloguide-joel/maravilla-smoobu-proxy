@@ -882,6 +882,10 @@ test("DEP1 balance: confirmed deposit -> scheduled; due -> ONE charge (key bal:<
   r = await runPipelineOnce(db.app, cfg, { ...wiring([]), balance: fb.dep });
   assert.equal(r.balances.failed, 1);
   assert.deepEqual((await one("SELECT state, failure_code FROM booking.balance_payments WHERE intent_id = $1", [B.id])), { state: "failed", failure_code: "CARD_DECLINED" });
+  // Manage booking (runtime role, by ref + e-mail) sees the balance as due
+  const { balanceOf } = await import("../../lib/checkout/intent-api-core.js");
+  assert.deepEqual(await balanceOf(db.app, B.id, { ref: B.ref, email: "dep.guest@example.invalid" }), { status: "due", amountMinor: B.total - B.dep, dueOn: (await one("SELECT to_char(due_on, 'YYYY-MM-DD') AS d FROM booking.balance_payments WHERE intent_id = $1", [B.id])).d });
+  assert.equal(await balanceOf(db.app, B.id, { ref: B.ref, email: "someone.else@example.invalid" }), null);
   fb.calls.length = 0;
   await runPipelineOnce(db.app, cfg, { ...wiring([]), balance: fb.dep });
   assert.deepEqual(fb.calls.map((c) => c.slice(0, 2)), [["guest", "failure"]]);
