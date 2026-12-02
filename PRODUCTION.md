@@ -681,6 +681,12 @@ Backlog decided today:
 - Until then: small improvements from guest and family feedback.
 - Next on maraVilla: building pages (Casa Phemilia as the template).
 
+## 2026-12-02: brand palette changed to navy and turquoise (PAL1)
+
+Owner decision after team feedback: the green and terracotta are retired. Roles: navy `#12365E` (logo mark, "MiCasa", headings, navigation), bright turquoise `#1EA7DD` ("Direct" in the wordmark, the wave), deeper turquoise `#0A78A6` (buttons, links, selected states, so white text stays readable), pale sky `#E3F3FB` (soft backgrounds). Navy is an accent, not a large surface; the hero photo stays.
+- Live on micasadirect.com (booking-ui main and mcd-catalog), the checkout and manage pages (`public/checkout.css` variables `--brand`, `--accent`, `--wave`, `--direct`, with dark-mode values), the share image, and the maraVilla announcement bar (Squarespace Custom CSS).
+- Also live since 2026-12-01 evening: checkout asks for the email twice (EM1) and names the confirmation address after payment (EM2).
+- Open from the same feedback: "browse by property" grouping and a West/East side filter exist only as a mock-up; which property is on which side is still to be supplied.
 ## 2026-12-02 — DEP1: 50% deposit, balance 90 days before arrival (built; NOT on TEST or LIVE yet)
 Owner decision (Joel, 2026-12-02): "under 90 days: 100%; more than 90 days: 50% now and the balance 90 days before". Choices, all as
 suggested: balance date exactly 90 days before arrival; failed balance = payment link to the guest, reminder after 3 days, owner alert
