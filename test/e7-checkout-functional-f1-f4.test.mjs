@@ -250,7 +250,7 @@ test("F3-3 DOM: the explicit details resend checks form validity first; blank in
     p.$("mv-details").valid = true; p.$("mv-details").values = { firstName: "", lastName: "", email: "", phone: "" }; p.$("mv-terms").checked = true;
     p.$("mv-retry-btn").click(); await settle();
     assert.equal(p.calls.length, n, "the controller re-checks: blank values -> nothing");
-    assert.match(p.$("mv-notice").textContent, /Enter a first name/);
+    assert.match(p.$("mv-notice").textContent, /Enter your first name using letters only/);
   } finally { p.restore(); }
 });
 
