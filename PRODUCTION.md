@@ -700,3 +700,8 @@ pay in full. Eligible when arrival is MORE than 90 days away (at exactly 90 the 
   Sessions read (payment-link check); the checkout key must allow creating a Checkout Session with a new Customer.
 - Known limit: refunds stay manual. The automatic refund check (XC2) reads the deposit's charge only; when a guest who also paid the
   balance cancels, both charges are refunded by hand in Stripe and the balance refund is not read automatically.
+- **0037 + 0038 applied to the TEST database** ("maraVilla Booking DEV", 2026-12-02 ~23:30Z, SQL editor, one transaction, owner's yes):
+  packet `db/apply/dep1-0037-0038-test.sql` (sha256 00806872...e892), checked in the page before running. Precheck: marker `test` and
+  the 13 replaced functions + 2 constraints fingerprinted equal to the schema-36 definitions. Readback: marker test, balance table,
+  plan function, `pay_plan` column, both triggers. Note: this database's `booking_migrations.applied` stops at 31 (0032..0036 were
+  applied without rows); no rows were added for 0037 / 0038 either.
