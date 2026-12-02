@@ -1,12 +1,19 @@
--- DEP1 apply packet: 0037 + 0038 on the TEST database (one transaction). Refuses unless marker test and versions exactly 1..36.
+-- DEP1 apply packet: 0037 + 0038 on the TEST database, one transaction.
+-- Refuses unless: marker test; the 13 functions and 2 constraints it replaces are byte-for-byte the schema-36 definitions
+-- (fingerprints 01f7e6b6d2e2e45f5605625217d8128c / 158972aa2b2ce898a7d1b3ba56baccd0); 0037 / 0038 not yet present.
+-- Like 0032..0036 on this database, no booking_migrations rows are written (the bookkeeping there stops at 31).
 BEGIN;
 DO $$ BEGIN
   IF (SELECT environment FROM booking.instance) IS DISTINCT FROM 'test' THEN RAISE EXCEPTION 'NOT_TEST'; END IF;
-  IF (SELECT count(*) FROM booking_migrations.applied) <> 36 OR (SELECT max(version) FROM booking_migrations.applied) <> 36 THEN RAISE EXCEPTION 'VERSIONS_NOT_1_36'; END IF;
+  IF (SELECT md5(string_agg(p.proname || ':' || md5(p.prosrc), ',' ORDER BY p.proname, p.oid)) FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+      WHERE n.nspname = 'booking' AND p.proname = ANY(ARRAY['admin_resolve_intent','settle_operation_from_evidence','admin_resolve_operation','admin_release_preflight_hold','record_release_review_assessment','record_recording_assessment','recording_claim_fence','recording_evidence_contradicts','guest_notification_refusal','offline_refund_proof_refusal','recording_proof_refusal','payment_attempts_guard','guest_notification_facts'])) IS DISTINCT FROM '01f7e6b6d2e2e45f5605625217d8128c' THEN RAISE EXCEPTION 'FUNCTIONS_NOT_SCHEMA_36'; END IF;
+  IF (SELECT md5(string_agg(conname || ':' || pg_get_constraintdef(oid), ',' ORDER BY conname)) FROM pg_constraint WHERE conrelid = 'booking.intents'::regclass
+      AND conname IN ('auth_exact', 'captured_exact')) IS DISTINCT FROM '158972aa2b2ce898a7d1b3ba56baccd0' THEN RAISE EXCEPTION 'CONSTRAINTS_NOT_SCHEMA_36'; END IF;
+  IF to_regclass('booking.balance_payments') IS NOT NULL OR to_regprocedure('booking.plan_charge_minor(bigint,text)') IS NOT NULL THEN RAISE EXCEPTION 'ALREADY_APPLIED'; END IF;
 END $$;
 SELECT set_config('booking.migration_environment', 'test', true);
 
--- ===== 0037 =====
+-- ===== 0037_pay_plan_deposit.up.sql (sha256 e1727e91ab5d82b7f65f3a0ea905f13c9f6464388147d61e037405ecd1c9c1b9) =====
 -- 0037 (DEP1, owner decision 2026-12-02): pay 50% at checkout and the balance 90 days before arrival.
 --
 -- booking.plan_charge_minor(total, plan)   IMMUTABLE: what the guest pays AT CHECKOUT. 'full' = the total (every intent before 0037);
@@ -974,9 +981,8 @@ BEGIN
   RETURN f;
 END $function$;
 
-INSERT INTO booking_migrations.applied (version, name, up_checksum, down_checksum, environment) VALUES (37, 'pay_plan_deposit', 'e1727e91ab5d82b7f65f3a0ea905f13c9f6464388147d61e037405ecd1c9c1b9', 'dc52fe4cf887db625d432f56a0fffdac1d387b06450f53bf946cdcbf84200aa5', 'test');
 
--- ===== 0038 =====
+-- ===== 0038_balance_payments.up.sql (sha256 826b8324db3d16de6a6bc8ffe1ee9553afcfcb65cf2f013f0608a5fdfd2abc18) =====
 -- 0038 (DEP1 stage 2, owner decision 2026-12-02): the balance of a deposit booking, charged 90 days before arrival.
 --
 -- booking.balance_payments        one row per confirmed deposit booking (made by a trigger when the booking is confirmed).
@@ -1191,6 +1197,7 @@ GRANT EXECUTE ON FUNCTION booking.balance_sync_cancellations(), booking.balance_
   booking.balance_settle(uuid, text, text, text, text, bigint, text), booking.balance_mark(uuid, text, text), booking.balance_link_lookup(text, text),
   booking.balance_link_record(uuid, text), booking.balance_link_paid(uuid, text, text, bigint) TO mv_booking_app;
 
-INSERT INTO booking_migrations.applied (version, name, up_checksum, down_checksum, environment) VALUES (38, 'balance_payments', '826b8324db3d16de6a6bc8ffe1ee9553afcfcb65cf2f013f0608a5fdfd2abc18', 'e0ef3e0815845950c0a0da6ce98a521d814657a6adc00dd4206e50f50e6129e3', 'test');
 COMMIT;
-SELECT (SELECT environment FROM booking.instance) AS env, (SELECT max(version) FROM booking_migrations.applied) AS latest, (SELECT count(*) FROM booking_migrations.applied) AS n, to_regclass('booking.balance_payments') IS NOT NULL AS balance_table, to_regprocedure('booking.plan_charge_minor(bigint,text)') IS NOT NULL AS plan_fn;
+SELECT (SELECT environment FROM booking.instance) AS env, to_regclass('booking.balance_payments') IS NOT NULL AS balance_table,
+  to_regprocedure('booking.plan_charge_minor(bigint,text)') IS NOT NULL AS plan_fn,
+  (SELECT count(*) FROM booking.intents WHERE pay_plan <> 'full') AS deposit_intents;
