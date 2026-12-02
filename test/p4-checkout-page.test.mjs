@@ -209,6 +209,17 @@ test("EM1: the guest types the email twice and the form only continues when both
   assert.ok(/name="emailConfirm"[^>]*required/.test(html));
   assert.ok(html.indexOf('name="email"') < html.indexOf('name="emailConfirm"'));
   const js = readFileSync(new URL("../public/checkout.js", import.meta.url), "utf8");
-  assert.ok(js.includes("if (!emailsOk()) return; c.details(details());"));
+  assert.ok(js.includes("if (!emailsOk()) return; rememberEmail(); c.details(details());"));
   assert.ok(!/emailConfirm:\s/.test(js), "the second entry is never sent");
+});
+
+test("EM2: the finished and waiting screens name the address the confirmation goes to", async () => {
+  const m = await import("../public/checkout.js");
+  assert.equal(m.sentToText("ana@example.com", true), "We sent your confirmation to ana@example.com. If that address is not right, write to info@micasadirect.com with your booking reference.");
+  assert.ok(m.sentToText(" ana@example.com ", false).startsWith("We will send your confirmation to ana@example.com."));
+  for (const bad of [null, "", "ana", "a@b@c", "ana@exa mple.com", "<b>@x.com", "x".repeat(260) + "@x.com"]) assert.equal(m.sentToText(bad, true), "", String(bad));
+  const html = read("checkout.html"), js = read("checkout.js");
+  assert.ok(html.includes('id="mv-sentto"'));
+  assert.ok(js.includes('$("mv-sentto").textContent = sentTo'), "plain text only");
+  assert.equal(js.split("forgetEmail(); c.startOver()").length - 1, 2, "cleared whenever the booking is cleared from the page");
 });
