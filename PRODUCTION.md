@@ -680,3 +680,10 @@ Backlog decided today:
 - Spanish version of MiCasaDirect: language in the URL (`/en`, `/es`), one text file with both languages, EN/ES toggle, hreflang and sitemap entries; language carried into checkout, e-mail and manage page; Spanish listing text kept on our side. Prices stay in USD. Planned for the week of 2026-12-07.
 - Until then: small improvements from guest and family feedback.
 - Next on maraVilla: building pages (Casa Phemilia as the template).
+
+## 2026-12-02: brand palette changed to navy and turquoise (PAL1)
+
+Owner decision after team feedback: the green and terracotta are retired. Roles: navy `#12365E` (logo mark, "MiCasa", headings, navigation), bright turquoise `#1EA7DD` ("Direct" in the wordmark, the wave), deeper turquoise `#0A78A6` (buttons, links, selected states, so white text stays readable), pale sky `#E3F3FB` (soft backgrounds). Navy is an accent, not a large surface; the hero photo stays.
+- Live on micasadirect.com (booking-ui main and mcd-catalog), the checkout and manage pages (`public/checkout.css` variables `--brand`, `--accent`, `--wave`, `--direct`, with dark-mode values), the share image, and the maraVilla announcement bar (Squarespace Custom CSS).
+- Also live since 2026-12-01 evening: checkout asks for the email twice (EM1) and names the confirmation address after payment (EM2).
+- Open from the same feedback: "browse by property" grouping and a West/East side filter exist only as a mock-up; which property is on which side is still to be supplied.
