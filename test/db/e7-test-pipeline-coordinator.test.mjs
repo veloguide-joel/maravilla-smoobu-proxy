@@ -768,9 +768,10 @@ test("P2d-3 SQL: the v3 claim refuses an unknown copy contract before anything e
 // ---------------------------------------------------------------------------------------------
 // DEP1 (0037): a 50% deposit booking through the SAME accepted workers. The reservation carries the FULL total; authorization, capture,
 // ledger and the Hostaway offline charge carry the deposit (half rounded up); the confirmation facts add the split.
-async function depositBooking(w, { arrival = "2027-06-01", nights = 3, guest = F.GUEST } = {}) {
+async function depositBooking(w, { arrival = "2027-06-01", nights = 3, guest = F.GUEST, exact = false } = {}) {
   lane += 1;
-  const stay = { from: addDays(arrival, 6 * lane), to: addDays(arrival, 6 * lane + nights), guests: 2 };
+  const shift = exact ? 0 : 6 * lane;                                            // exact: the arrival as given (the eligibility edge)
+  const stay = { from: addDays(arrival, shift), to: addDays(arrival, shift + nights), guests: 2 };
   const base = Date.now() - 20 * MIN;
   const priced = await priceStay({ request: { listingId: L_ID, ...stay }, listingConfig: { currency: "USD" }, client: w.pricing, policy: POLICY,
     today: todayInTimeZone(undefined, new Date(base)), now: base });
@@ -817,7 +818,7 @@ test("DEP1 deposit: authorize + capture + record the deposit; the reservation is
   assert.equal(await one("SELECT booking.guest_notification_refusal($1) AS r", [n.id]).then((x) => x.r === null || x.r !== "CAPTURE_NOT_PROVEN"), true, "the capture proof accepts the deposit");
   // a deposit for a stay within 90 days: refused by the database clock (the API refuses first; this is the last line)
   const w2 = world();
-  const near = await depositBooking(w2, { arrival: addDays(todayInTimeZone(undefined, new Date()), 60) });
+  const near = await depositBooking(w2, { arrival: addDays(todayInTimeZone(undefined, new Date()), 60), exact: true });
   assert.deepEqual([near.d.ok, near.d.error], [false, "DEPOSIT_NOT_ELIGIBLE"]);
   assert.equal((await one("SELECT pay_plan, state FROM booking.intents WHERE id = $1", [near.intent.id])).pay_plan, "full");
   // full-payment envelopes are unchanged (no deposit keys)

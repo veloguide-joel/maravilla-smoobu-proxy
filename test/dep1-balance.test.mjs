@@ -64,3 +64,17 @@ test("Hostaway: listed first; created once with the balance title; an existing r
   assert.deepEqual(await w.recordInHostaway(ROW), { id: "9001" });
   assert.deepEqual(sent, [["GET", "/v1/guestPayments/charges"], ["POST", "/v1/guestPayments/charges/71234567"], ["GET", "/v1/guestPayments/charges"]]);
 });
+
+import { viewOf } from "../public/manage.js";
+test("Manage booking: deposit bookings show the total for the stay, the deposit and the balance state; Pay the balance only when due", () => {
+  const base = { ref: "MV-ABCDEF12", stage: "complete", from: "2027-04-10", to: "2027-04-14", guests: 2, listingId: 1,
+    price: { currency: "USD", totalMinor: 100001, lines: [] }, payPlan: { plan: "deposit", paidNowMinor: 50001, balanceMinor: 50000, balanceDueOn: "2027-01-10" } };
+  const sched = viewOf({ ...base, balance: { status: "scheduled", amountMinor: 50000, dueOn: "2027-01-10" } }, "Casa");
+  assert.match(sched.total, /^Total for your stay: \$1,000\.01/); assert.match(sched.balance, /will be charged to the same card on Sunday, January 10, 2027/);
+  assert.equal(sched.canPayBalance, false);
+  const due = viewOf({ ...base, balance: { status: "due", amountMinor: 50000, dueOn: "2027-01-10" } }, "Casa");
+  assert.match(due.balance, /is due/); assert.equal(due.canPayBalance, true);
+  assert.match(viewOf({ ...base, balance: { status: "paid", amountMinor: 50000, dueOn: "2027-01-10" } }, "Casa").balance, /paid in full/);
+  const full = viewOf({ ...base, payPlan: undefined }, "Casa");
+  assert.match(full.total, /^Total paid:/); assert.equal(full.balance, null); assert.equal(full.canPayBalance, false);
+});
