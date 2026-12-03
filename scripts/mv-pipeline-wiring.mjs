@@ -21,6 +21,7 @@ import { homeNameFor } from "../lib/checkout/home-names.js";
 import { renderCancellationNotice, renderOwnerNote } from "../lib/checkout/cancellation-notice-copy.js";
 import { createResendNotificationExecutor } from "../lib/notify/resend-notification-executor.js";
 import { createResendExchange } from "./e7-resend/resend-exchange.mjs";
+import { chargeNowMinor } from "../lib/checkout/intent-state.js";
 
 export const WIRING_VERSION = "mv-pipeline-wiring-v1";
 export const STRIPE_API_VERSION = "2026-01-28.clover";            // the version the proven runner pins
@@ -86,6 +87,7 @@ export function createWiring(o) {
     if (g.length !== 1 || typeof g[0].email !== "string" || typeof g[0].first_name !== "string" || typeof g[0].last_name !== "string") refuse("GUEST_NOT_FOUND");
     const guest = freeze({ email: g[0].email, firstName: g[0].first_name, lastName: g[0].last_name });
     const total = first.price.finalTotalMinor; const pi = first.payment.paymentIntentId;
+    const paidNow = chargeNowMinor(first);                       // DEP1: capture + Hostaway recording carry the checkout charge; the reservation the full total
     const common = { listingId, arrivalDate: first.from, departureDate: first.to, ref: first.ref };
     const bound = { res: null, resId: undefined, cap: null, rec: null, rid: null };
     const must = (bx) => { if (!bx || bx.ok !== true) refuse(`EXECUTOR_BINDING_REFUSED`); return bx.executors; };
@@ -95,9 +97,9 @@ export function createWiring(o) {
       bound.resId = rid;
     };
     const bindAfterReservation = (rid) => {
-      bound.cap = must(createPhaseExecutors({ phase: "capture", binding: { ...common, reservationId: rid, accountId: stripeAccountId, paymentIntentId: pi, amountMinor: total,
+      bound.cap = must(createPhaseExecutors({ phase: "capture", binding: { ...common, reservationId: rid, accountId: stripeAccountId, paymentIntentId: pi, amountMinor: paidNow,
         captureIdempotencyKey: captureKey(id, pi, 1) }, hostaway: { send: hostawaySend }, stripe: { send: stripeSend } }));
-      bound.rec = must(createPhaseExecutors({ phase: "recording", binding: { listingId, reservationId: rid, intentId: id, amountMinor: total, paymentMethod: PAYMENT_METHOD,
+      bound.rec = must(createPhaseExecutors({ phase: "recording", binding: { listingId, reservationId: rid, intentId: id, amountMinor: paidNow, paymentMethod: PAYMENT_METHOD,
         accountRef, clientSnapshotId: runId }, hostaway: { send: hostawaySend } }));
       bound.rid = rid;
     };
@@ -165,7 +167,7 @@ export function createWiring(o) {
         || !Number.isSafeInteger(ch.amount_refunded) || ch.amount_refunded < 0) return freeze({ kind: "unknown" });
     return ch.amount_refunded === 0 ? freeze({ kind: "none" }) : freeze({ kind: "refunded", amountMinor: ch.amount_refunded, chargeRef: ch.id });
   }
-  return freeze({ buildPhases, readReservationStatus, readRefund });
+  return freeze({ buildPhases, readReservationStatus, readRefund, hostawaySend });   // DEP1: the balance step records through the same transport
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
