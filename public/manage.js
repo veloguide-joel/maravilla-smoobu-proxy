@@ -26,7 +26,8 @@ export const NOTICES = Object.freeze({
   RATE_LIMITED: "Too many tries. Please wait a few minutes and try again.",
   UNAVAILABLE: "We could not check right now. Please try again in a moment.",
   BALANCE_NOT_PAYABLE: "This balance cannot be paid online right now. Please write to info@micasadirect.com.",
-  BALANCE_PAYMENT_RECEIVED: "We have received your balance payment. It can take a few minutes to show here."
+  BALANCE_PAYMENT_RECEIVED: "We have received your balance payment. It can take a few minutes to show here.",
+  BALANCE_THANKS: "Thank you, your balance payment went through. Your booking is now paid in full, and we will email you a receipt in the next few minutes."
 });
 /** DEP1: ask for a secure Stripe page for the balance. -> { ok:true, url } | { ok:false, notice } */
 export async function balancePage(fetchFn, ref, email) {
@@ -113,11 +114,13 @@ export async function homeNameOf(fetchFn, listingId) {
 export function startManage(doc, win) {
   const $ = (id) => doc.getElementById(id);
   const show = (id, on) => { $(id).hidden = !on; };
-  const notice = (key) => { const n = $("mg-notice"); if (!key) { n.hidden = true; n.textContent = ""; return; } n.textContent = NOTICES[key]; n.dataset.level = key === "INPUT" || key === "BOOKING_NOT_FOUND" ? "warn" : "error"; n.hidden = false; };
+  const notice = (key) => { const n = $("mg-notice"); if (!key) { n.hidden = true; n.textContent = ""; return; } n.textContent = NOTICES[key]; n.dataset.level = key === "BALANCE_THANKS" ? "ok" : key === "INPUT" || key === "BOOKING_NOT_FOUND" ? "warn" : "error"; n.hidden = false; };
   const fetchFn = win.fetch.bind(win);
   fetchFn("/api/checkout/config", { method: "GET", credentials: "omit" }).then((r) => (r.status === 200 ? r.json() : null)).then((c) => { if (c && c.mode === "test") show("mv-test-banner", true); }).catch(() => {});
   const pre = refFromHash(win.location.hash);
   if (pre) $("mg-ref").value = pre;
+  // DEP1: back from the Stripe balance page (success only): say thank you first; the form stays below to look the booking up again
+  try { if (new URLSearchParams(win.location.search).get("balance") === "paid") notice("BALANCE_THANKS"); } catch { /* no notice */ }
   let busy = false; let lastLookup = null;   // DEP1: the ref + e-mail of the booking on screen (memory only), for "Pay the balance"
   $("mg-form").addEventListener("submit", async (e) => {
     e.preventDefault();

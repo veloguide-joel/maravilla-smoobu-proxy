@@ -15,6 +15,7 @@ h1 { font-size: 1.4rem; margin: 8px 0; } h2 { font-size: 1.05rem; margin: 0 0 6p
 .stay { padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; }
 .notice { padding: 8px 12px; border-left: 4px solid var(--info); }
 .notice[data-level="warn"] { border-color: var(--warn); } .notice[data-level="error"] { border-color: var(--err); }
+.notice[data-level="ok"] { border-color: var(--accent); }   /* DEP1: balance paid, thank you */
 .price { list-style: none; padding: 0; } .price li { padding: 2px 0; } .price .total { font-weight: 700; font-size: 1.1rem; border-top: 1px solid var(--line); margin-top: 4px; padding-top: 6px; }
 .policy { margin: 16px 0; padding: 12px; border: 1px solid var(--line); border-radius: 8px; font-size: .92rem; } .policy ul { margin: 0; padding-left: 18px; } .policy li { margin: 4px 0; }
 form { display: grid; gap: 10px; margin: 12px 0; } label { display: grid; gap: 4px; } label.check { display: flex; gap: 8px; align-items: flex-start; }
