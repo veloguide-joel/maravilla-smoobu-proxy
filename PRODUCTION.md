@@ -711,3 +711,13 @@ pay in full. Eligible when arrival is MORE than 90 days away (at exactly 90 the 
   the 13 replaced functions + 2 constraints fingerprinted equal to the schema-36 definitions. Readback: marker test, balance table,
   plan function, `pay_plan` column, both triggers. Note: this database's `booking_migrations.applied` stops at 31 (0032..0036 were
   applied without rows); no rows were added for 0037 / 0038 either.
+- **DEP1 proven on TEST (2026-12-02, owner's Stripe TEST payments on the pilot listing, runner dispatched by hand at e7-test):**
+  deposit booking confirmed (deposit captured, Hostaway reservation = full total); balance date moved to today in the TEST database,
+  then charged once off-session, recorded in Hostaway, receipt sent; a 3DS-always card (4000 0027 6000 3184) refused the balance
+  (`AUTHENTICATION_REQUIRED`), failure e-mail sent, then paid through Manage booking -> Pay the balance, picked up by the runner,
+  recorded, receipt sent. Fixes found on the way, merged to e7-test: NAME1 (#331, names the reservation step refuses are refused at
+  checkout), Manage booking reads the balance through `balance_link_lookup`, thank-you after paying the balance.
+  Two TEST bookings stalled on names with a digit (pre-NAME1): authorization holds only, left to lapse.
+- **To go LIVE (owner, next session):** (1) Stripe restricted LIVE key used by the pipeline: PaymentIntents write + Checkout Sessions
+  read (owner checks in the dashboard); (2) owner's yes to apply 0037 + 0038 on LIVE (same fingerprint-checked packet, marker `live`);
+  (3) owner's go: promote `production` to e7-test, move `MV_LIVE_APPROVED_REF`, set `MV_CHECKOUT_DEPOSIT=on` for Production.
