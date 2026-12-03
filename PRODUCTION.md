@@ -687,7 +687,7 @@ Owner decision after team feedback: the green and terracotta are retired. Roles:
 - Live on micasadirect.com (booking-ui main and mcd-catalog), the checkout and manage pages (`public/checkout.css` variables `--brand`, `--accent`, `--wave`, `--direct`, with dark-mode values), the share image, and the maraVilla announcement bar (Squarespace Custom CSS).
 - Also live since 2026-12-01 evening: checkout asks for the email twice (EM1) and names the confirmation address after payment (EM2).
 - Open from the same feedback: "browse by property" grouping and a West/East side filter exist only as a mock-up; which property is on which side is still to be supplied.
-## 2026-12-02 — DEP1: 50% deposit, balance 90 days before arrival (built; NOT on TEST or LIVE yet)
+## 2026-12-02 — DEP1: 50% deposit, balance 90 days before arrival (LIVE since 2026-12-03)
 Owner decision (Joel, 2026-12-02): "under 90 days: 100%; more than 90 days: 50% now and the balance 90 days before". Choices, all as
 suggested: balance date exactly 90 days before arrival; failed balance = payment link to the guest, reminder after 3 days, owner alert
 after 7 days, nothing cancelled automatically; cancellation policy unchanged and applied to what was actually paid; the guest may always
@@ -721,3 +721,10 @@ pay in full. Eligible when arrival is MORE than 90 days away (at exactly 90 the 
 - **To go LIVE (owner, next session):** (1) Stripe restricted LIVE key used by the pipeline: PaymentIntents write + Checkout Sessions
   read (owner checks in the dashboard); (2) owner's yes to apply 0037 + 0038 on LIVE (same fingerprint-checked packet, marker `live`);
   (3) owner's go: promote `production` to e7-test, move `MV_LIVE_APPROVED_REF`, set `MV_CHECKOUT_DEPOSIT=on` for Production.
+- **DEP1 LIVE (2026-12-03, owner GO):** (1) owner confirmed the pipeline key "MiCasaDirect booking" has PaymentIntents write and
+  Checkout Sessions write. (2) 0037 + 0038 applied to LIVE ("MiCasaDirect Production") with `db/apply/dep1-0037-0038-live.sql`
+  (sha256 3c8536c1...eec3, checked in the page before running): precheck marker `live`, the same two fingerprints as TEST; readback
+  marker live, balance table, plan function, 0 deposit intents. `booking_migrations.applied` on LIVE also stops at 31; no rows added.
+  (3) `MV_CHECKOUT_DEPOSIT=on` (Config) for Production in Vercel; PR #335 merged e7-test 21bded7 into `production` = a209682;
+  `MV_LIVE_APPROVED_REF` = a2096827373c959b4fcee62138b5a52216bce32c (owner passkey). Checked on book.micasadirect.com: a stay
+  arriving 2027-04-10 offers "Pay 50% today, balance on January 10, 2027" or pay in full.
