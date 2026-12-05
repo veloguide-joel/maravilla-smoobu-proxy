@@ -728,3 +728,10 @@ pay in full. Eligible when arrival is MORE than 90 days away (at exactly 90 the 
   (3) `MV_CHECKOUT_DEPOSIT=on` (Config) for Production in Vercel; PR #335 merged e7-test 21bded7 into `production` = a209682;
   `MV_LIVE_APPROVED_REF` = a2096827373c959b4fcee62138b5a52216bce32c (owner passkey). Checked on book.micasadirect.com: a stay
   arriving 2027-04-10 offers "Pay 50% today, balance on January 10, 2027" or pay in full.
+
+## GV1 gift voucher (2026-12-05)
+- Owner rules: USD 50 off, one per email, booking made 2027-01-01..2027-12-31 with check-in by 2027-12-31, min 2 nights, stacks with every discount, before tax, usable again after a refunded cancellation.
+- Stage 1 (sign-up + code email): migration 0039 applied on TEST only (packet `db/apply/gv1-0039-test.sql`); LIVE packet ready, NOT applied.
+- TEST settings (Preview, e7-test, Config): `MV_GIFT_SIGNUP=enabled`, `MV_GIFT_FROM=hola@mail.micasadirect.com`, `MV_GIFT_REPLY_TO=info@maravillanayarit.com`; key falls back to `MV_HOST_INTEREST_RESEND_KEY`.
+- Guest page: booking-ui branch `gift` (also merged into preview branch `mcd-catalog`, which the TEST proxy already allows); not on main.
+- Stage 2 (checkout redemption) not started.
