@@ -69,6 +69,7 @@ const EXPECTED_API_FILES = Object.freeze([
   "api/checkout/intent-step.js",
   "api/checkout/intents.js",
   "api/checkout/stripe-webhook.js",
+  "api/gift/signup.js",   // GV1: gift voucher sign-up (write-only; lib/gift-voucher.js)
   "api/health.js",
   "api/hostaway/calendar.js",
   "api/hostaway/listing.js",
