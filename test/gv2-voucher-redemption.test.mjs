@@ -82,3 +82,19 @@ test("V5 migration 0040: functions only; runtime gets hold + lock; holder-dead c
   assert.match(up, /state IN \('created', 'price_confirmed', 'details_collected'\)/);
   for (const f of ["gift_voucher_lock(uuid)", "gift_voucher_hold(text, uuid)", "gift_voucher_holder_dead(uuid)"]) assert.ok(down.includes(`DROP FUNCTION booking.${f};`), f);
 });
+
+test("V6 migration 0041: the stored price learns the voucher (generated column + arithmetic + tax pre-total + voucher shape); down refuses once used", () => {
+  const up = readFileSync(new URL("../db/migrations/0041_gift_voucher_price.up.sql", import.meta.url), "utf8");
+  const down = readFileSync(new URL("../db/migrations/0041_gift_voucher_price.down.sql", import.meta.url), "utf8");
+  assert.match(up, /ADD COLUMN voucher_minor bigint GENERATED ALWAYS AS \(COALESCE\(\(price_snapshot ->> 'voucherMinor'\)::bigint, 0\)\) STORED/);
+  assert.ok(up.includes("standard_total_minor - discount_minor - voucher_minor + tax_minor = final_total_minor"));
+  assert.ok(up.includes("(price_snapshot ->> 'preTaxTotalMinor')::bigint = standard_total_minor - discount_minor - voucher_minor"));
+  assert.match(up, /voucher_minor = 0\s+OR \(voucher_minor = 5000 AND currency = 'USD'/);
+  assert.doesNotMatch(up, /UPDATE |DELETE |INSERT /);
+  assert.match(down, /MIGRATION_0041_DOWN_REFUSED/);
+  assert.match(down, /DROP COLUMN voucher_minor;/);
+  // the price module and the database agree: final = standard - discount - voucher + tax; preTax = standard - discount - voucher
+  const q = run({ taxPolicy: MX, voucher: V }).price;
+  assert.equal(q.standardTotalMinor - q.discountMinor - q.voucherMinor + q.taxMinor, q.finalTotalMinor);
+  assert.equal(q.preTaxTotalMinor, q.standardTotalMinor - q.discountMinor - q.voucherMinor);
+});
