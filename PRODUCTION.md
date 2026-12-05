@@ -730,8 +730,8 @@ pay in full. Eligible when arrival is MORE than 90 days away (at exactly 90 the 
   arriving 2027-04-10 offers "Pay 50% today, balance on January 10, 2027" or pay in full.
 
 ## GV1 gift voucher (2026-12-05)
-- Owner rules: USD 50 off, one per email, booking made 2027-01-01..2027-12-31 with check-in by 2027-12-31, min 2 nights, stacks with every discount, before tax, usable again after a refunded cancellation.
-- Stage 1 (sign-up + code email): migration 0039 applied on TEST only (packet `db/apply/gv1-0039-test.sql`); LIVE packet ready, NOT applied.
+- Owner rules (revised 2026-12-05): USD 50 off, one per email, any booking from 2026-12-05 with check-in by 2027-12-31, min 2 nights, stacks with every discount, before tax, usable again after a refunded cancellation.
+- Stage 1 (sign-up + code email): migration 0039 applied on TEST only (`db/apply/gv1-0039-test.sql` + revision `gv1b-0039-test-revise-book-from.sql`); LIVE packet `gv1-0039-live.sql` (revised rules) ready, NOT applied.
 - TEST settings (Preview, e7-test, Config): `MV_GIFT_SIGNUP=enabled`, `MV_GIFT_FROM=hola@mail.micasadirect.com`, `MV_GIFT_REPLY_TO=info@maravillanayarit.com`; key falls back to `MV_HOST_INTEREST_RESEND_KEY`.
 - Guest page: booking-ui branch `gift` (also merged into preview branch `mcd-catalog`, which the TEST proxy already allows); not on main.
 - Stage 2 (checkout redemption) not started.
