@@ -406,9 +406,10 @@ export function createController({ api, store, ui, timers, nav, config, now = ()
       view();
       await readStatus({ auto: true });               // EVERY page-load / Stripe-return read is automatic (budgeted); a latched tab never polls on
     },
-    async create({ from, to, guests }) {
+    async create({ from, to, guests, voucherCode }) {
       if (st) return;                              // never a second intent while this tab holds one (or an unknown create)
-      const r = await once(() => api.create({ listingId: config.listingId, from, to, guests }));
+      // GV2: an optional gift voucher code; the server checks it and prices it (never a browser amount)
+      const r = await once(() => api.create({ listingId: config.listingId, from, to, guests, ...(typeof voucherCode === "string" && voucherCode ? { voucherCode } : {}) }));
       if (r === null) return;
       if (uncertainReply(r)) { setLatch("create"); setNotice({ level: "error", code: "CREATE_UNCERTAIN", latch: true, text: "It is unknown whether a TEST intent was created. Nothing is retried." }); view(); return; }
       if (r.http < 200 || r.http >= 300) { setNotice({ level: "warn", code: safeCode(r.body.code), text: "The server refused the request (a definite refusal)." }); view(); return; }

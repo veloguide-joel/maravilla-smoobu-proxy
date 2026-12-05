@@ -98,6 +98,21 @@ export const guestNoticeFor = (notice) => (!notice ? "" : isReturn(notice) ? RET
 export const showsSupportCode = (notice) => !!notice && !isReturn(notice);
 export const guestNotice = (text) => (typeof text !== "string" ? "" : Object.prototype.hasOwnProperty.call(GUEST_REFUSALS, text) ? GUEST_REFUSALS[text] : text.replace(/\bStripe TEST Checkout\b/g, "the payment page").replace(/\bTEST intent\b/g, "booking request").replace(/\bTEST /g, ""));
 
+/** GV2: the guest's wording for a refused gift voucher code (the stay is priced again without it) */
+export const VOUCHER_TEXT = Object.freeze({
+  VOUCHER_NOT_FOUND: "We couldn't find that gift voucher code. Please check it and try again.",
+  VOUCHER_IN_USE: "That gift voucher has already been used for another booking.",
+  VOUCHER_MIN_NIGHTS: "Gift vouchers are for stays of 2 nights or more.",
+  VOUCHER_STAY_TOO_LATE: "Gift vouchers are for stays that start by December 31, 2027.",
+  VOUCHER_EXCEEDS_PRICE: "The gift voucher can't be used on this stay.",
+  VOUCHER_CURRENCY: "The gift voucher can't be used on this stay.",
+  VOUCHER_NOT_ACCEPTED: "Gift vouchers can't be used just yet. Please try again soon.",
+  VOUCHER_NOT_YET_VALID: "Gift vouchers can't be used just yet. Please try again soon."
+});
+export const VOUCHER_APPLIED = "Gift voucher applied: $50 off your stay.";
+export const voucherTextFor = (code) => (Object.prototype.hasOwnProperty.call(VOUCHER_TEXT, code) ? VOUCHER_TEXT[code] : "We couldn't apply that gift voucher just now. Please try again in a moment.");
+export const hasVoucherLine = (price) => !!price && Array.isArray(price.lines) && price.lines.some((l) => l && l.label === "Gift voucher");
+
 /** DEP1: a balance date in words (UTC calendar date, never shifted by the browser's time zone) */
 export function planDate(iso) {
   if (typeof iso !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(iso)) return "";
@@ -215,7 +230,7 @@ export async function startApp(doc, win) {
   const pol = $("mv-policy-list"); pol.replaceChildren();
   for (const line of CANCELLATION_POLICY) { const li = doc.createElement("li"); li.textContent = line; pol.append(li); }
   const stayLine = stay ? `${stay.name || `Property ${stay.listingId}`} · ${longDate(stay.from)} to ${longDate(stay.to)} · ${stay.nights} night${stay.nights === 1 ? "" : "s"} · ${stay.guests} guest${stay.guests === 1 ? "" : "s"}` : "";
-  let announced = null; let autoStarted = false; let ctl = null; let lastScreen = null;
+  let announced = null; let autoStarted = false; let ctl = null; let lastScreen = null; let lastNotice = null; let lastPrice = null;   // GV2
   let waiting = false; let waitStartedAt = null; let autoTimer = null;   // P7-1 automatic checking
   let tipTimer = null; let tipAt = 0;                                    // W2 "while you wait"
   const showTip = () => { const t = WAIT_TIPS[tipAt % WAIT_TIPS.length]; $("mv-tip-title").textContent = t[0]; $("mv-tip-text").textContent = t[1]; };
@@ -225,7 +240,8 @@ export async function startApp(doc, win) {
       const noStay = v.screen === "create" && !stay;
       $("mv-title").textContent = noStay ? "Choose your stay first" : c.title;
       $("mv-text").textContent = noStay ? (parsed && !parsed.ok ? "This booking link is not complete. Please go back to the property page and choose your dates again." : "Please choose a property and dates on our site, then use Book now.") : c.text;
-      lastScreen = v.screen;
+      lastScreen = v.screen; lastNotice = v.notice || null; lastPrice = v.price || null;
+      show("mv-voucher", v.screen === "details" && !hasVoucherLine(v.price));   // GV2
       const newStay = offerNewStay(v.screen, stay);
       $("mv-stay").textContent = stayLine; show("mv-stay", !!stay && (newStay || ["create", "details", "pay", "loading"].includes(v.screen)));
       show("mv-new", newStay);
@@ -317,6 +333,18 @@ export async function startApp(doc, win) {
   if (emailEl && confirmEl) { emailEl.addEventListener("input", checkEmails); confirmEl.addEventListener("input", checkEmails); }
   $("mv-details").addEventListener("submit", (e) => { e.preventDefault(); if (!emailsOk()) return; rememberEmail(); c.details(details()); });
   $("mv-pay-btn").addEventListener("click", () => c.pay());
+  // GV2: apply a gift voucher = price the same stay again with the code. A refused code: say why, and price the stay again without it.
+  const vNote = (t) => { $("mv-voucher-note").textContent = t; $("mv-voucher-note").hidden = !t; };
+  $("mv-voucher").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const code = String(form("mv-voucher").get("voucherCode") || "").trim();
+    if (!stay || !code || lastScreen !== "details") return;
+    vNote(""); autoStarted = true; c.startOver();
+    await c.create({ from: stay.from, to: stay.to, guests: stay.guests, voucherCode: code });
+    const refused = lastNotice && typeof lastNotice.code === "string" && /^VOUCHER_/.test(lastNotice.code) ? lastNotice.code : null;
+    if (refused) { await c.create({ from: stay.from, to: stay.to, guests: stay.guests }); vNote(voucherTextFor(refused)); }
+    else if (hasVoucherLine(lastPrice)) vNote(VOUCHER_APPLIED);
+  });
   $("mv-retry-btn").addEventListener("click", () => { if (c.state.retry === "details" && typeof $("mv-details").reportValidity === "function" && !$("mv-details").reportValidity()) return; if (c.state.retry === "details" && !emailsOk()) return; if (c.state.retry === "details") rememberEmail(); c.retryUncertain(details()); });
   $("mv-ack-create-btn").addEventListener("click", () => { if (win.confirm("An earlier request may exist. Start a new booking request anyway?")) c.acknowledgeUncertainCreate(); });
   $("mv-refresh").addEventListener("click", () => c.refresh());
