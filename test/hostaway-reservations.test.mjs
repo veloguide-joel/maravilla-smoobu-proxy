@@ -549,7 +549,7 @@ const CLOSURE_PATH_ONLY_PINS = Object.freeze({
   "scripts/e7-connected/run-binding-r1.mjs": "276e48c54bd71fe174ad78d8589e7eebebba583ba40814017d2bd6e06710a4c2",
   "scripts/e7-connected/run-plan-cli-main.mjs": "5a4826182b825345243b5eca69563dc39696660e73d656f04debd915cdbcfa84",
   // C136: run-plan-v1 pin 585a9012 -> b4b6144a: only its reservation-worker ORIGIN pin changed (comment + digest); closure-path data unchanged
-  "scripts/e7-connected/run-plan-v1.mjs": "bd64affcc22851283cb6bf2458422246af2962ea403d5bf92049b29a928c6307"
+  "scripts/e7-connected/run-plan-v1.mjs": "ef7adae034e08d641733088158443fc603258d7d6a05b793811e6a70806119d3"
 });
 function assertClosurePathOnly(source, label) {
   assert.ok(Object.hasOwn(CLOSURE_PATH_ONLY_PINS, label), `${label}: must be individually reviewed`);

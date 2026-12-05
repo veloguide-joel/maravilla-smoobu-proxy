@@ -14,6 +14,7 @@ const MOVED = ["codec", "config", "operations", "pool", "repo", "webhooks"];
 const BOOKING_DB_FILES = [...MOVED, "intent-access", "recovery", "reservation-worker", "capture-worker", "compensation-worker", "recording-worker", "recording-inbox", "notification-worker", "test-abort", "test-cleanup", "cleanup-worker", "test-cleanup-recorded", "mirror-worker", "mirror-transport", "test-pipeline-coordinator", "pipeline-kickoff", "pipeline-dispatch-transport"].sort(); // + C109 CLOSED, UNWIRED GitHub workflow_dispatch transport (not imported anywhere; fake-HTTP tests only); + C107 CLOSED pipeline kickoff consumer (fake-dispatch only; not route-reachable); + C83 TEST-only pipeline coordinator over the accepted workers (not route-reachable); + E7 recorded cleanup MIRROR worker + isolated transport (not route-reachable); + 0021 recorded TEST cleanup request (not route-reachable); + E6 bearer-token lookup and shared rate limits; + E7.1 recovery; + E7.2/E7.3b/E7.4a/E7.4b/E7 guest-notification offline workers; + E7 TEST abort/cleanup transactions + the TEST cleanup worker (not route-reachable)
 const WEBHOOK = "api/checkout/stripe-webhook.js";
 const INTENT_ROUTES = ["api/checkout/intents.js", "api/checkout/intent-step.js"];
+const GIFT_ROUTE = "api/gift/signup.js";   // GV1: gift voucher sign-up; like HS3, reaches the booking pool only (lazily), nothing of checkout
 const HOST_INTEREST_ROUTE = "api/hosts/interest.js";   // HS3: owner interest list; reaches the booking pool only (lazily), nothing of checkout
 const CONFIG_ROUTE = "api/checkout/config.js";   // P4-1: GET { mode, termsVersion }; shares the intent API gate, adds nothing else
 // E6 intent API closure (identical for both routes apart from the entry file); everything after the HTTP layer is lazy.
@@ -93,7 +94,7 @@ test("no runtime module in the closure reads files or migrations", () => {
 });
 
 test("every other api/ file keeps its exact base closure: no DB, payment or Stripe reachability gained", () => {
-  const apiFiles = walk("api").filter((f) => f.endsWith(".js") && f !== WEBHOOK && !INTENT_ROUTES.includes(f) && f !== CONFIG_ROUTE && f !== HOST_INTEREST_ROUTE).sort();
+  const apiFiles = walk("api").filter((f) => f.endsWith(".js") && f !== WEBHOOK && !INTENT_ROUTES.includes(f) && f !== CONFIG_ROUTE && f !== HOST_INTEREST_ROUTE && f !== GIFT_ROUTE).sort();
   assert.deepEqual(apiFiles, Object.keys(OTHER_API).sort(), "api/ file set");
   for (const f of apiFiles) {
     const c = importClosure(ROOT, f);
@@ -107,6 +108,13 @@ test("every other api/ file keeps its exact base closure: no DB, payment or Stri
 test("HS3 host-interest route: exact closure (its own module, the public CORS list and the lazily loaded pool); no checkout, payment or Stripe code", () => {
   const c = importClosure(ROOT, HOST_INTEREST_ROUTE);
   assert.deepEqual([...c.files.keys()].sort(), ["api/hosts/interest.js", "lib/booking-db/pool.js", "lib/host-interest.js", "lib/public-api.js"]);
+  assert.deepEqual([...c.packages].sort(), ["node:crypto", "node:net", "pg"]);
+  assert.deepEqual(c.nonLiteralDynamic, []);
+});
+
+test("GV1 gift-voucher route: exact closure (its own module, the public CORS list and the lazily loaded pool); no checkout, payment or Stripe code", () => {
+  const c = importClosure(ROOT, GIFT_ROUTE);
+  assert.deepEqual([...c.files.keys()].sort(), ["api/gift/signup.js", "lib/booking-db/pool.js", "lib/gift-voucher.js", "lib/public-api.js"]);
   assert.deepEqual([...c.packages].sort(), ["node:crypto", "node:net", "pg"]);
   assert.deepEqual(c.nonLiteralDynamic, []);
 });
@@ -136,7 +144,7 @@ test("only the E5a/E6 checkout modules import the booking DB layer; nothing in l
     const src = readFileSync(join(ROOT, f), "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
     assert.doesNotMatch(src, /["'][./]*db\/(lib|migrations)\//, `${f} imports from db/`);
     if (/booking-db\//.test(src) && !f.startsWith("lib/booking-db/")) assert.ok(["lib/checkout/stripe-test-webhook.js", "lib/checkout/stripe-webhook-http.js",
-      "lib/checkout/intent-api-core.js", "lib/checkout/intent-api-http.js", "lib/host-interest.js" /* HS3: pool only */].includes(f), f);
+      "lib/checkout/intent-api-core.js", "lib/checkout/intent-api-http.js", "lib/host-interest.js" /* HS3: pool only */, "lib/gift-voucher.js" /* GV1: pool only */].includes(f), f);
   }
 });
 

@@ -31,7 +31,7 @@ export const CONSTANT_ORIGINS = Object.freeze({
   "lib/booking-db/test-abort.js": "2638df7d3cceab9b0720c2ea1c7fa53d439900ef7392d944ef3663c331ebcc86",
   // C136 (2026-11-19): reservation-worker origin pin 601f48f6... -> ef76c13f... = additive Hostaway CREATE TEST-identity fence only;
   // the copied PROTECTED_HOSTAWAY_RESERVATION_IDS / DEFAULT_TIMEOUTS are byte-identical (parity tests unchanged)
-  "lib/booking-db/reservation-worker.js": "5bd27d86b4b9ff02c126673f970c2babe9bfe1a3ae8852e203702337cfcd31d3"
+  "lib/booking-db/reservation-worker.js": "5624bb7e057fffd7326952d006b96bc248a6b797dc297b2b809f8970b98184c3"
 });
 /** exact historical identifiers from the accepted ledger; null = the identifier did NOT exist (explicit, never guessed) */
 export const HISTORICAL_EXCLUSIONS = Object.freeze({

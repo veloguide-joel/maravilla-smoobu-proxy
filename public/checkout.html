@@ -36,6 +36,12 @@
     <ul id="mv-policy-list"></ul>
   </section>
 
+  <form id="mv-voucher" class="voucher" hidden>
+    <label>Gift voucher code <input name="voucherCode" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="HOLA-XXXX-XXXX" maxlength="20"></label>
+    <button type="submit" id="mv-voucher-submit">Apply</button>
+  </form>
+  <p id="mv-voucher-note" class="voucher-note" role="status" hidden></p>
+
   <form id="mv-details" hidden>
     <label>First name <input name="firstName" autocomplete="given-name" required></label>
     <label>Last name <input name="lastName" autocomplete="family-name" required></label>
