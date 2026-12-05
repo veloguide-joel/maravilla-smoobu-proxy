@@ -1,7 +1,7 @@
 -- 0039 (GV1, owner decisions 2026-12-04/05): the $50 MiCasaDirect gift voucher.
 --
--- Owner rules: USD 50 off, one per email address, usable on ONE booking made between 2027-01-01 and 2027-12-31 whose stay starts
--- on or before 2027-12-31; minimum 2 nights; stacks with every other discount; applied before tax; if a booking that used it is
+-- Owner rules (revised 2026-12-05): USD 50 off, one per email address, usable on ONE booking made from 2026-12-05 on whose stay
+-- starts on or before 2027-12-31; minimum 2 nights; stacks with every other discount; applied before tax; if a booking that used it is
 -- cancelled with a refund, the voucher becomes usable again.
 --
 -- Stage 1 (this migration) only issues vouchers. Redemption (reserve at checkout, consume on payment, release on cancellation) is
@@ -18,7 +18,7 @@ CREATE TABLE booking.gift_voucher (
   code               text NOT NULL CHECK (code ~ '^HOLA-[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}$'),
   amount_minor       integer NOT NULL DEFAULT 5000 CHECK (amount_minor = 5000),
   currency           text NOT NULL DEFAULT 'USD' CHECK (currency = 'USD'),
-  book_from          date NOT NULL DEFAULT DATE '2027-01-01' CHECK (book_from = DATE '2027-01-01'),
+  book_from          date NOT NULL DEFAULT DATE '2026-12-05' CHECK (book_from = DATE '2026-12-05'),
   book_until         date NOT NULL DEFAULT DATE '2027-12-31' CHECK (book_until = DATE '2027-12-31'),
   checkin_until      date NOT NULL DEFAULT DATE '2027-12-31' CHECK (checkin_until = DATE '2027-12-31'),
   min_nights         integer NOT NULL DEFAULT 2 CHECK (min_nights = 2),

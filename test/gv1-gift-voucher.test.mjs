@@ -30,8 +30,8 @@ function fake({ allow = () => true, mail = 200, issued = "HOLA-ABCD-EF23", colli
 }
 const withEnv = async (fn) => { const old = process.env.BOOKING_UI_ORIGINS; process.env.BOOKING_UI_ORIGINS = ORIGIN; try { return await fn(); } finally { if (old === undefined) delete process.env.BOOKING_UI_ORIGINS; else process.env.BOOKING_UI_ORIGINS = old; } };
 
-test("rules are the owner's: USD 50, booked in 2027, stay starts by 2027-12-31, 2 nights", () => {
-  assert.deepEqual({ ...VOUCHER }, { amountMinor: 5000, currency: "USD", bookFrom: "2027-01-01", bookUntil: "2027-12-31", checkinUntil: "2027-12-31", minNights: 2 });
+test("rules are the owner's (revised 2026-12-05): USD 50, booked from 2026-12-05, stay starts by 2027-12-31, 2 nights", () => {
+  assert.deepEqual({ ...VOUCHER }, { amountMinor: 5000, currency: "USD", bookFrom: "2026-12-05", bookUntil: "2027-12-31", checkinUntil: "2027-12-31", minNights: 2 });
 });
 
 test("codes: HOLA-XXXX-XXXX from an unambiguous alphabet", () => {
@@ -117,7 +117,7 @@ test("migration 0039: new table + one function; runtime gets EXECUTE only; row s
   assert.match(up, /GRANT EXECUTE ON FUNCTION booking\.gift_voucher_issue\(text, text, text\) TO mv_booking_app;/);
   assert.doesNotMatch(up, /GRANT (INSERT|UPDATE|DELETE|SELECT)[^;]*mv_booking_app/);
   assert.doesNotMatch(up, /ALTER TABLE booking\.(?!gift_voucher)/, "nothing existing is altered");
-  for (const pin of ["amount_minor = 5000", "currency = 'USD'", "book_from = DATE '2027-01-01'", "book_until = DATE '2027-12-31'", "checkin_until = DATE '2027-12-31'", "min_nights = 2", "UNIQUE (email)", "UNIQUE (code)"])
+  for (const pin of ["amount_minor = 5000", "currency = 'USD'", "book_from = DATE '2026-12-05'", "book_until = DATE '2027-12-31'", "checkin_until = DATE '2027-12-31'", "min_nights = 2", "UNIQUE (email)", "UNIQUE (code)"])
     assert.ok(up.includes(pin), pin);
   assert.match(down, /DROP FUNCTION booking\.gift_voucher_issue\(text, text, text\);/);
   assert.match(down, /DROP TABLE booking\.gift_voucher;/);
