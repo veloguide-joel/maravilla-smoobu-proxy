@@ -1,26 +1,23 @@
--- 0040 (GV2, owner rules 2026-12-04/05): redeeming the gift voucher at checkout.
+-- 0040 (GV2, owner rules 2026-12-04/05; GV2c: a used voucher is non-refundable): redeeming the gift voucher at checkout.
 --
 -- A voucher is HELD by one checkout intent from the moment the guest's priced checkout is created, and COMMITTED to it when the guest
 -- starts paying (lock). Nothing is ever deleted; whether a voucher is free is decided at the moment someone tries to use it:
 --   free  when nobody holds it;
 --         or its holder is dead: the checkout ended unpaid (validation_failed / expired / payment_failed / payment_expired /
---         authorization_released / cancelled), or the booking was cancelled by the host with a PARTIAL or FULL refund recorded (0027);
+--         authorization_released / cancelled);
 --         or its holder is still before payment (created / price_confirmed / details_collected) and never started paying
 --         (the same guest coming back in a new checkout, or an abandoned checkout).
---   in use otherwise (a payment is in progress or done, and no refunded cancellation).
+--   in use otherwise (a payment is in progress or done). Once used, a voucher stays used even if the booking is later cancelled or refunded.
 -- Both functions lock the voucher row, so a hold and a lock for the same voucher can never interleave: the old checkout's lock fails if a
 -- new checkout took the voucher first, and a new hold fails once the old checkout started paying.
 -- The web runtime (mv_booking_app) gets EXECUTE on the two functions only. Nothing existing is changed.
 SET LOCAL lock_timeout = '5s';
 
--- is this intent unable to use the voucher any more (ended unpaid, or cancelled with a refund)?
+-- did this intent end without paying (so it can no longer use the voucher)?
 CREATE FUNCTION booking.gift_voucher_holder_dead(p_intent uuid) RETURNS boolean
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, booking AS $$
   SELECT COALESCE((SELECT i.state IN ('validation_failed', 'expired', 'payment_failed', 'payment_expired', 'authorization_released', 'cancelled')
                      FROM booking.intents i WHERE i.id = p_intent), true)
-      OR COALESCE((SELECT f.refund_status IN ('partial', 'full')
-                     FROM booking.external_cancellations x JOIN booking.external_refund_attestations f ON f.cancellation_id = x.id
-                    WHERE x.intent_id = p_intent ORDER BY f.seq DESC LIMIT 1), false)
 $$;
 
 -- Hold the voucher with this code for this (pre-payment) intent. Returns 'held' | 'not_found' | 'in_use' | 'bad_intent'.

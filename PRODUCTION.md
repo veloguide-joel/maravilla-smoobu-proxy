@@ -737,3 +737,8 @@ pay in full. Eligible when arrival is MORE than 90 days away (at exactly 90 the 
 - Stage 2 (checkout redemption) not started.
 - GV2 (checkout redemption) on TEST: migrations 0040 (hold / lock / holder-dead functions) + 0041 (intents.voucher_minor + voucher-aware price_arithmetic / price_tax_policy + price_voucher) applied on TEST via `db/apply/gv2-0040-test.sql`, `gv2-0041-test.sql`; LIVE packets ready, NOT applied. TEST setting `MV_GIFT_REDEEM=enabled` (Preview, e7-test). Checkout page: "Gift voucher code" + Apply on the details step.
 - GV2 TEST results (2026-12-05): listing 606998, 2 nights: $298.27 -> $237.77 with the voucher (-$50 + tax on it); refusals VOUCHER_NOT_FOUND / MIN_NIGHTS / STAY_TOO_LATE verified; page re-prices without a refused code. Not yet run: a paid TEST booking with a voucher (needs a test card typed by the owner), the in-use refusal and the release after a refunded cancellation.
+
+### GV2c (2026-12-05): a used gift voucher is non-refundable
+- Owner rule: once a voucher is used on a paid booking it stays used, even if that booking is later cancelled or refunded.
+- 0040 revised (holder-dead = ended unpaid only; the refund-attestation clause is removed). Voucher email text updated.
+- TEST: apply db/apply/gv2c-0040-test-revise-nonrefundable.sql (0040 was already applied there). LIVE: gv2-0040-live.sql already carries the revised 0040.

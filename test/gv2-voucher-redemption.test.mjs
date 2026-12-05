@@ -72,14 +72,15 @@ test("V4 the stay rules: 2 nights minimum; check-in by 2027-12-31; feature switc
   assert.equal(voucherForRequest({ ...ON, now: Date.UTC(2026, 11, 4, 18) }, "HOLA-ABCD-EF23", req("2027-03-01", 3)).code, "VOUCHER_NOT_YET_VALID");
 });
 
-test("V5 migration 0040: functions only; runtime gets hold + lock; holder-dead covers ended-unpaid states and refunded host cancellations", () => {
+test("V5 migration 0040: functions only; runtime gets hold + lock; holder-dead covers ended-unpaid states only (a used voucher is non-refundable)", () => {
   const up = readFileSync(new URL("../db/migrations/0040_gift_voucher_redemption.up.sql", import.meta.url), "utf8");
   const down = readFileSync(new URL("../db/migrations/0040_gift_voucher_redemption.down.sql", import.meta.url), "utf8");
   assert.doesNotMatch(up, /CREATE TABLE|ALTER TABLE|DROP /);
   assert.match(up, /GRANT EXECUTE ON FUNCTION booking\.gift_voucher_hold\(text, uuid\), booking\.gift_voucher_lock\(uuid\) TO mv_booking_app;/);
-  for (const s of ["'validation_failed'", "'expired'", "'payment_failed'", "'payment_expired'", "'authorization_released'", "'cancelled'", "refund_status IN ('partial', 'full')", "FOR UPDATE"])
+  for (const s of ["'validation_failed'", "'expired'", "'payment_failed'", "'payment_expired'", "'authorization_released'", "'cancelled'", "FOR UPDATE"])
     assert.ok(up.includes(s), s);
   assert.match(up, /state IN \('created', 'price_confirmed', 'details_collected'\)/);
+  assert.ok(!/refund_status|external_refund_attestations/.test(up), "a refunded cancellation must not free a used voucher");
   for (const f of ["gift_voucher_lock(uuid)", "gift_voucher_hold(text, uuid)", "gift_voucher_holder_dead(uuid)"]) assert.ok(down.includes(`DROP FUNCTION booking.${f};`), f);
 });
 
