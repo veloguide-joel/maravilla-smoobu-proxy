@@ -35,6 +35,7 @@ const WEBHOOK_CLOSURE = Object.freeze([
 const OTHER_API = Object.freeze({
   "api/_db.js": { files: ["api/_db.js"], packages: ["pg"] },
   "api/booking/calendar.js": { files: ["api/booking/calendar.js", "lib/bookability.js", "lib/calendar-public.js", "lib/hostaway-calendar.js", "lib/hostaway.js", "lib/listing-content.js", "lib/listing-public.js", "lib/public-api.js", "lib/public-catalog.js"], packages: [] },
+  "api/booking/flexible.js": { files: ["api/booking/flexible.js", "lib/bookability.js", "lib/flexible-search.js", "lib/hostaway-calendar.js", "lib/hostaway.js", "lib/listing-content.js", "lib/listing-public.js", "lib/public-api.js", "lib/public-catalog.js"], packages: [] },   // FLEX1
   "api/booking/listings.js": { files: ["api/booking/listings.js", "lib/hostaway.js", "lib/listing-content.js", "lib/listing-public.js", "lib/public-api.js", "lib/public-catalog.js"], packages: [] },
   "api/booking/quote.js": { files: ["api/booking/quote.js", "lib/bookability.js", "lib/direct-policy.js", "lib/direct-pricing.js", "lib/direct-public.js", "lib/hostaway-calendar.js", "lib/hostaway.js", "lib/listing-content.js", "lib/listing-public.js", "lib/public-api.js", "lib/public-catalog.js", "lib/quote-public.js"], packages: [] },
   "api/health.js": { files: ["api/health.js"], packages: [] },

@@ -63,6 +63,7 @@ const RETIRED_DIRS = Object.freeze(["api/holds", "api/smoobu", "api/stripe", "ap
 const EXPECTED_API_FILES = Object.freeze([
   "api/_db.js",
   "api/booking/calendar.js",
+  "api/booking/flexible.js",   // FLEX1: flexible-date search (read-only; lib/flexible-search.js)
   "api/booking/listings.js",
   "api/booking/quote.js",
   "api/checkout/config.js",

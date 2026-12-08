@@ -742,3 +742,9 @@ pay in full. Eligible when arrival is MORE than 90 days away (at exactly 90 the 
 - Owner rule: once a voucher is used on a paid booking it stays used, even if that booking is later cancelled or refunded.
 - 0040 revised (holder-dead = ended unpaid only; the refund-attestation clause is removed). Voucher email text updated.
 - TEST: apply db/apply/gv2c-0040-test-revise-nonrefundable.sql (0040 was already applied there). LIVE: gv2-0040-live.sql already carries the revised 0040.
+
+### GV live (2026-12-05, owner GO)
+- LIVE database: 0039, 0040 (revised, non-refundable), 0041 applied.
+- Production settings added: MV_GIFT_SIGNUP, MV_GIFT_FROM, MV_GIFT_REPLY_TO, MV_GIFT_REDEEM.
+- Promoted e7-test → production (PR #348). booking-ui /gift published (PR #78).
+- Checked on live: sign-up issues and emails a code (test sink address); checkout prices the $50 line before tax.
