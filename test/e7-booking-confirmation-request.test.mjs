@@ -313,7 +313,8 @@ test("R18 integration boundary (C41 / C45): ONLY the notification worker imports
   const naming = readdirSync(new URL("../db/migrations/", import.meta.url)).filter((f) => readFileSync(new URL(`../db/migrations/${f}`, import.meta.url), "utf8").includes("gn-v2"));
   assert.deepEqual(naming.sort(), ["0022_gn_v2_booking_confirmation.down.sql", "0022_gn_v2_booking_confirmation.up.sql",
     "0023_gn_v2_resend_receipts.up.sql", "0031_gn_copy_contract_v2.down.sql", "0031_gn_copy_contract_v2.up.sql",
-    "0033_gn_copy_contract_v3.down.sql", "0033_gn_copy_contract_v3.up.sql"],   // E3: 0033 admits the bcc-v3 copy contract for gn-v2
+    "0033_gn_copy_contract_v3.down.sql", "0033_gn_copy_contract_v3.up.sql",   // E3: 0033 admits the bcc-v3 copy contract for gn-v2
+    "0042_gn_hostaway_conversation.down.sql", "0042_gn_hostaway_conversation.up.sql"],   // HCONF1: 0042 binds its Hostaway receipts to the gn-v2 render
     "only 0022 (gn-v2 render support), the 0023 up (gn-v2 Resend receipt binding, C45) and 0031 (P2d-3: the bcc-v2 copy contract for gn-v2) name gn-v2");
   const fence = readFileSync(new URL("../db/migrations/0016_guest_notification_fence.up.sql", import.meta.url), "utf8");
   assert.ok(fence.includes("CHECK (template_version = 'gn-v1')") && fence.includes("p_template_version IS DISTINCT FROM 'gn-v1'"), "0016 text unchanged: its six-argument claim refuses any other version");

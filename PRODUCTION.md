@@ -748,3 +748,9 @@ pay in full. Eligible when arrival is MORE than 90 days away (at exactly 90 the 
 - Production settings added: MV_GIFT_SIGNUP, MV_GIFT_FROM, MV_GIFT_REPLY_TO, MV_GIFT_REDEEM.
 - Promoted e7-test → production (PR #348). booking-ui /gift published (PR #78).
 - Checked on live: sign-up issues and emails a code (test sink address); checkout prices the $50 line before tax.
+
+### HCONF1 (2026-12-09): booking confirmation into the Hostaway conversation
+- Owner request: Jillian sees the confirmation in the Hostaway inbox and the guest's replies continue that thread (owner-tested by hand: Hostaway e-mail goes out from a per-conversation host.hostaway.info address; replies come back into the conversation).
+- Migration 0042: Hostaway receipt table + booking.complete_guest_notification_hostaway + notify_op_fence alternative 'hostaway:<message id>'. Packets db/apply/hconf1-0042-{test,live}.sql.
+- Transport forms H10 (GET reservation conversations) and H11 (POST one e-mail message, body only). Executor lib/notify/hostaway-conversation-executor.js; worker accepts it under the same fences.
+- Wiring: CONFIRM_VIA_HOSTAWAY = { test: true, live: false }; conversation not found -> Resend as before. Go-live flips live.

@@ -220,7 +220,7 @@ function exchangeOnce(exchange, req, signal, max, finish) {
 const maxOpt = (v, cap) => (v === undefined ? cap : Number.isSafeInteger(v) && v >= 1 && v <= cap ? v : null);
 
 // =================================================================================================================================
-// Hostaway (H1–H9)
+// Hostaway (H1–H11)
 const RID_RE = /^[1-9][0-9]{0,15}$/;
 const LID_RE = /^[1-9][0-9]{0,9}$/;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -291,6 +291,15 @@ function hostawayForm(r) {
         || b.status !== "paid" || typeof b.scheduledDate !== "string" || !SCHEDULED_RE.test(b.scheduledDate) || typeof b.title !== "string" || b.title.length < 1 || b.title.length > 200) return null;
     return { form: "H9", wire: [] };
   }
+  // HCONF1 (owner request 2026-12-09): booking confirmations go into the reservation's Hostaway conversation (Jillian sees and answers there).
+  // H10: the reservation's conversations (read-only). H11: ONE e-mail message into one conversation, body text only.
+  if (method === "GET" && (m = /^\/v1\/reservations\/([0-9]+)\/conversations$/.exec(path)) && rid(m[1]) && none) return { form: "H10", wire: [] };
+  if (method === "POST" && (m = /^\/v1\/conversations\/([0-9]+)\/messages$/.exec(path)) && RID_RE.test(m[1]) && none) {
+    const b = r.body;
+    if (!b || !keysExactly(b, ["body", "communicationType"]) || b.communicationType !== "email" || typeof b.body !== "string"
+        || b.body.length < 1 || b.body.length > 10000) return null;
+    return { form: "H11", wire: [] };
+  }
   return null;
 }
 const queryString = (pairs) => {
@@ -320,7 +329,7 @@ export function createE7HostawaySend(input) {
     if (typeof r.method !== "string" || typeof r.path !== "string" || r.query === null || typeof r.query !== "object" || Array.isArray(r.query)) fail("REQUEST_NOT_ALLOWED");
     if (hasBody && (r.body === null || typeof r.body !== "object" || Array.isArray(r.body))) fail("REQUEST_NOT_ALLOWED");
     const f = hostawayForm(r);
-    if (!f || (["H5", "H6", "H7", "H9"].includes(f.form) !== hasBody)) fail("REQUEST_NOT_ALLOWED");
+    if (!f || (["H5", "H6", "H7", "H9", "H11"].includes(f.form) !== hasBody)) fail("REQUEST_NOT_ALLOWED");
     let token = callCredential(credential);
     if (!TOKEN_RE.test(token)) fail("CREDENTIAL_INVALID");
     const headers = { Accept: "application/json", Authorization: `Bearer ${token}`, "Cache-control": "no-cache" };

@@ -20,6 +20,7 @@ import { runNotificationStep, NOTIFICATION_V2_OPTION_KEY, NOTIFICATION_PROVIDER_
 import { homeNameFor } from "../lib/checkout/home-names.js";
 import { renderCancellationNotice, renderOwnerNote } from "../lib/checkout/cancellation-notice-copy.js";
 import { createResendNotificationExecutor } from "../lib/notify/resend-notification-executor.js";
+import { createHostawayConversationExecutor, findReservationConversation } from "../lib/notify/hostaway-conversation-executor.js";
 import { createResendExchange } from "./e7-resend/resend-exchange.mjs";
 import { chargeNowMinor } from "../lib/checkout/intent-state.js";
 import { guestCopy } from "../lib/notify/guest-copy.js";
@@ -232,10 +233,15 @@ export const CONFIRMATION_LOCALE = "en";
 export const CONFIRMATION_COPY_CONTRACT = "bcc-v3";
 export const CONFIRMATION_COPY_CONTRACT_FALLBACK = "bcc-v2";
 const RESEND_KEY_RE = /^re_[A-Za-z0-9_]{8,200}$/;
+/** HCONF1 (owner request 2026-12-09): send the booking confirmation INTO the reservation's Hostaway conversation (Jillian sees it in the
+ *  Hostaway inbox; the guest's replies continue there). Falls back to Resend when the conversation cannot be found. Per mode: go-live flips live. */
+export const CONFIRM_VIA_HOSTAWAY = freeze({ test: true, live: false });
 
 /**
- * createConfirmationWiring({ mode, pool, resendKey, runId, exchange? }) -> { sendConfirmation(intentRef, cfg) -> worker result }
+ * createConfirmationWiring({ mode, pool, resendKey, runId, exchange?, hostawaySend?, viaHostaway? }) -> { sendConfirmation(intentRef, cfg) -> worker result }
  * exchange is injectable for tests (a fake Resend); by default a fresh accepted single-use Resend exchange per send.
+ * HCONF1: with hostawaySend and viaHostaway (default CONFIRM_VIA_HOSTAWAY[mode]), the reservation's Hostaway conversation is looked up first;
+ * when exactly one is found the confirmation goes there (lib/notify/hostaway-conversation-executor.js), otherwise by Resend as before.
  */
 export function createConfirmationWiring(o) {
   if (!isObj(o) || (o.mode !== "test" && o.mode !== "live")) refuse("MODE_INVALID");
@@ -243,12 +249,24 @@ export function createConfirmationWiring(o) {
   if (!o.pool || typeof o.pool.query !== "function") refuse("POOL_REQUIRED");
   if (typeof o.runId !== "string" || !LABEL_RE.test(o.runId)) refuse("LABEL_INVALID");
   const { mode, pool, runId } = o; const key = o.resendKey;
+  const hostawaySend = typeof o.hostawaySend === "function" ? o.hostawaySend : null;
+  const viaHostaway = hostawaySend !== null && (o.viaHostaway === undefined ? CONFIRM_VIA_HOSTAWAY[mode] === true : o.viaHostaway === true);
+  async function conversationFor(intentId) {
+    if (!viaHostaway) return null;
+    let rid = null;
+    try { rid = (await pool.query("SELECT hostaway_reservation_id::text AS r FROM booking.intents WHERE id = $1 AND state = 'confirmed'", [intentId])).rows[0]?.r ?? null; } catch { rid = null; }
+    return rid ? findReservationConversation(hostawaySend, rid) : null;
+  }
   const live = mode === "live" ? { mode: "live" } : {};
   async function sendConfirmation(intentRef) {
-    const xr = typeof o.exchange === "function" ? { ok: true, exchange: o.exchange } : createResendExchange();     // single-use: a fresh one per send
-    if (!xr || xr.ok !== true || typeof xr.exchange !== "function") refuse("EXCHANGE_INVALID");
-    const ex = createResendNotificationExecutor({ exchange: xr.exchange, credential: () => key,
-      sender: { ...CONFIRMATION_SENDER }, ...live });
+    const cid = await conversationFor(intentRef.id);
+    let ex;
+    if (cid !== null) ex = createHostawayConversationExecutor({ hostawaySend, conversationId: cid, sender: { ...CONFIRMATION_SENDER }, ...live });
+    else {
+      const xr = typeof o.exchange === "function" ? { ok: true, exchange: o.exchange } : createResendExchange();     // single-use: a fresh one per send
+      if (!xr || xr.ok !== true || typeof xr.exchange !== "function") refuse("EXCHANGE_INVALID");
+      ex = createResendNotificationExecutor({ exchange: xr.exchange, credential: () => key, sender: { ...CONFIRMATION_SENDER }, ...live });
+    }
     if (!ex || ex.ok !== true) refuse("EXECUTOR_INVALID");
     const home = homeNameFor(mode, intentRef.listingId);
     return runNotificationStep(pool, { env: { VERCEL_ENV: "preview", MV_E7_NOTIFICATION_WORKER: "enabled" }, workerId: `mvp-${runId}`.slice(0, 60), listingIds: [intentRef.listingId],
