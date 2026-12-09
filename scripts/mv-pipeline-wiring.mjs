@@ -235,7 +235,7 @@ export const CONFIRMATION_COPY_CONTRACT_FALLBACK = "bcc-v2";
 const RESEND_KEY_RE = /^re_[A-Za-z0-9_]{8,200}$/;
 /** HCONF1 (owner request 2026-12-09): send the booking confirmation INTO the reservation's Hostaway conversation (Jillian sees it in the
  *  Hostaway inbox; the guest's replies continue there). Falls back to Resend when the conversation cannot be found. Per mode: go-live flips live. */
-export const CONFIRM_VIA_HOSTAWAY = freeze({ test: true, live: false });
+export const CONFIRM_VIA_HOSTAWAY = freeze({ test: true, live: true });   // owner GO 2026-12-09
 
 /**
  * createConfirmationWiring({ mode, pool, resendKey, runId, exchange?, hostawaySend?, viaHostaway? }) -> { sendConfirmation(intentRef, cfg) -> worker result }
