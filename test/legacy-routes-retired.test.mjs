@@ -64,7 +64,8 @@ const EXPECTED_API_FILES = Object.freeze([
   "api/_db.js",
   "api/booking/calendar.js",
   "api/booking/flexible.js",
-  "api/booking/split.js",      // SPLIT1: split-stay suggestions (read-only; lib/split-search.js)   // FLEX1: flexible-date search (read-only; lib/flexible-search.js)
+  "api/booking/split.js",
+  "api/site/event.js",         // TRACK1: anonymous split-stay events (lib/site-events.js, migration 0043)      // SPLIT1: split-stay suggestions (read-only; lib/split-search.js)   // FLEX1: flexible-date search (read-only; lib/flexible-search.js)
   "api/booking/listings.js",
   "api/booking/quote.js",
   "api/checkout/config.js",
