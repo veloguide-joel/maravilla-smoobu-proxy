@@ -15,6 +15,7 @@ const BOOKING_DB_FILES = [...MOVED, "intent-access", "recovery", "reservation-wo
 const WEBHOOK = "api/checkout/stripe-webhook.js";
 const INTENT_ROUTES = ["api/checkout/intents.js", "api/checkout/intent-step.js"];
 const GIFT_ROUTE = "api/gift/signup.js";   // GV1: gift voucher sign-up; like HS3, reaches the booking pool only (lazily), nothing of checkout
+const SITE_EVENT_ROUTE = "api/site/event.js";   // TRACK1: anonymous split-stay events; like GV1, reaches the booking pool only (lazily), nothing of checkout
 const HOST_INTEREST_ROUTE = "api/hosts/interest.js";   // HS3: owner interest list; reaches the booking pool only (lazily), nothing of checkout
 const CONFIG_ROUTE = "api/checkout/config.js";   // P4-1: GET { mode, termsVersion }; shares the intent API gate, adds nothing else
 // E6 intent API closure (identical for both routes apart from the entry file); everything after the HTTP layer is lazy.
@@ -96,7 +97,7 @@ test("no runtime module in the closure reads files or migrations", () => {
 });
 
 test("every other api/ file keeps its exact base closure: no DB, payment or Stripe reachability gained", () => {
-  const apiFiles = walk("api").filter((f) => f.endsWith(".js") && f !== WEBHOOK && !INTENT_ROUTES.includes(f) && f !== CONFIG_ROUTE && f !== HOST_INTEREST_ROUTE && f !== GIFT_ROUTE).sort();
+  const apiFiles = walk("api").filter((f) => f.endsWith(".js") && f !== WEBHOOK && !INTENT_ROUTES.includes(f) && f !== CONFIG_ROUTE && f !== HOST_INTEREST_ROUTE && f !== GIFT_ROUTE && f !== SITE_EVENT_ROUTE).sort();
   assert.deepEqual(apiFiles, Object.keys(OTHER_API).sort(), "api/ file set");
   for (const f of apiFiles) {
     const c = importClosure(ROOT, f);
@@ -117,6 +118,13 @@ test("HS3 host-interest route: exact closure (its own module, the public CORS li
 test("GV1 gift-voucher route: exact closure (its own module, the public CORS list and the lazily loaded pool); no checkout, payment or Stripe code", () => {
   const c = importClosure(ROOT, GIFT_ROUTE);
   assert.deepEqual([...c.files.keys()].sort(), ["api/gift/signup.js", "lib/booking-db/pool.js", "lib/gift-voucher.js", "lib/notify/guest-copy.js", "lib/public-api.js"]);
+  assert.deepEqual([...c.packages].sort(), ["node:crypto", "node:net", "pg"]);
+  assert.deepEqual(c.nonLiteralDynamic, []);
+});
+
+test("TRACK1 site-event route: exact closure (its own module, the public CORS list and the lazily loaded pool); no checkout, payment or Stripe code", () => {
+  const c = importClosure(ROOT, SITE_EVENT_ROUTE);
+  assert.deepEqual([...c.files.keys()].sort(), ["api/site/event.js", "lib/booking-db/pool.js", "lib/public-api.js", "lib/site-events.js"]);
   assert.deepEqual([...c.packages].sort(), ["node:crypto", "node:net", "pg"]);
   assert.deepEqual(c.nonLiteralDynamic, []);
 });
@@ -146,7 +154,7 @@ test("only the E5a/E6 checkout modules import the booking DB layer; nothing in l
     const src = readFileSync(join(ROOT, f), "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
     assert.doesNotMatch(src, /["'][./]*db\/(lib|migrations)\//, `${f} imports from db/`);
     if (/booking-db\//.test(src) && !f.startsWith("lib/booking-db/")) assert.ok(["lib/checkout/stripe-test-webhook.js", "lib/checkout/stripe-webhook-http.js",
-      "lib/checkout/intent-api-core.js", "lib/checkout/intent-api-http.js", "lib/host-interest.js" /* HS3: pool only */, "lib/gift-voucher.js" /* GV1: pool only */].includes(f), f);
+      "lib/checkout/intent-api-core.js", "lib/checkout/intent-api-http.js", "lib/host-interest.js" /* HS3: pool only */, "lib/gift-voucher.js" /* GV1: pool only */, "lib/site-events.js" /* TRACK1: pool only */].includes(f), f);
   }
 });
 
