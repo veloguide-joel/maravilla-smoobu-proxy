@@ -352,7 +352,7 @@ export async function main(env = process.env, out = (line) => process.stdout.wri
     pool = createBookingPool({ connectionString: p.db.connectionString, caPem: ca.toString("utf8"), max: 3 });
     const wiring = createWiring({ ...p.wiring, pool });
     const resendKey = typeof env[RESEND_KEY_ENV] === "string" && env[RESEND_KEY_ENV] !== "" ? env[RESEND_KEY_ENV] : null;   // optional: absent = confirmations not wired
-    const conf = resendKey === null ? {} : createConfirmationWiring({ mode: p.wiring.mode, pool, resendKey, runId: p.wiring.runId });
+    const conf = resendKey === null ? {} : createConfirmationWiring({ mode: p.wiring.mode, pool, resendKey, runId: p.wiring.runId, hostawaySend: wiring.hostawaySend });
     const notice = resendKey === null ? {} : createNoticeWiring({ mode: p.wiring.mode, pool, resendKey, workerId: p.cfg.workerId });   // XC2: same optional key
     // DEP1: the balance step uses the pipeline's own Stripe key and Hostaway transport. On by default (it does nothing until a deposit
     // booking's balance is due, and reports BALANCE_NOT_INSTALLED before 0038); MV_PIPELINE_BALANCE=off turns it off.
