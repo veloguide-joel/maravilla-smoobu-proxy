@@ -755,3 +755,5 @@ pay in full. Eligible when arrival is MORE than 90 days away (at exactly 90 the 
 - Transport forms H10 (GET reservation conversations) and H11 (POST one e-mail message, body only). Executor lib/notify/hostaway-conversation-executor.js; worker accepts it under the same fences.
 - Wiring: CONFIRM_VIA_HOSTAWAY = { test: true, live: false }; conversation not found -> Resend as before. Go-live flips live.
 - HCONF1 live (owner GO 2026-12-09): 0042 applied on LIVE; CONFIRM_VIA_HOSTAWAY.live = true. Verified on TEST (MV-2NDTLSHU -> Hostaway conversation, receipt recorded, no Resend send).
+- 2026-12-09: MV_LIVE_APPROVED_REF moved a2096827 (DEP1, Dec 3) -> d2e87dee (owner click). It had NOT been moved for the GV1/GV2, COPY1 and HCONF1 promotions, so their pipeline parts only became live now.
+- GO-LIVE CHECKLIST (pipeline changes): after the e7-test -> production merge, the owner sets repo variable MV_LIVE_APPROVED_REF to the new production merge commit; confirm the next scheduled run's checkout shows it.
