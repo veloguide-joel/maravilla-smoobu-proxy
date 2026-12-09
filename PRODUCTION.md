@@ -757,3 +757,8 @@ pay in full. Eligible when arrival is MORE than 90 days away (at exactly 90 the 
 - HCONF1 live (owner GO 2026-12-09): 0042 applied on LIVE; CONFIRM_VIA_HOSTAWAY.live = true. Verified on TEST (MV-2NDTLSHU -> Hostaway conversation, receipt recorded, no Resend send).
 - 2026-12-09: MV_LIVE_APPROVED_REF moved a2096827 (DEP1, Dec 3) -> d2e87dee (owner click). It had NOT been moved for the GV1/GV2, COPY1 and HCONF1 promotions, so their pipeline parts only became live now.
 - GO-LIVE CHECKLIST (pipeline changes): after the e7-test -> production merge, the owner sets repo variable MV_LIVE_APPROVED_REF to the new production merge commit; confirm the next scheduled run's checkout shows it.
+
+## TRACK1 (2026-12-09): split-stay counts — LIVE
+- Migration 0043 booking.site_events applied on TEST and LIVE; POST /api/site/event live; booking-ui sends "split_shown" / "split_click" (anonymous: dates, party size, home only).
+- Not a pipeline change (approved ref unchanged). Weekly counts: SELECT date_trunc('week', created_at)::date, count(*) FILTER (WHERE event='split_shown'), count(*) FILTER (WHERE event='split_click') FROM booking.site_events GROUP BY 1 ORDER BY 1 DESC;
+- One LIVE split_shown row on 2026-12-09 is the post-release check.
