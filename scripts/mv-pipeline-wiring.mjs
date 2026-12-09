@@ -22,6 +22,7 @@ import { renderCancellationNotice, renderOwnerNote } from "../lib/checkout/cance
 import { createResendNotificationExecutor } from "../lib/notify/resend-notification-executor.js";
 import { createResendExchange } from "./e7-resend/resend-exchange.mjs";
 import { chargeNowMinor } from "../lib/checkout/intent-state.js";
+import { guestCopy } from "../lib/notify/guest-copy.js";
 
 export const WIRING_VERSION = "mv-pipeline-wiring-v1";
 export const STRIPE_API_VERSION = "2026-01-28.clover";            // the version the proven runner pins
@@ -209,7 +210,7 @@ export function createNoticeWiring(o) {
     const copy = renderCancellationNotice({ kind, firstName: c.firstName, home, from: c.from, to: c.to, ref: c.ref, refundedMinor: c.refundedMinor, currency: c.currency });
     if (!copy.ok) return out("attention", copy.code);
     let id = null;
-    try { id = await post(`xcn-${c.id}`, { from: NOTICE_SENDER, to: [c.email], reply_to: NOTICE_REPLY_TO, subject: copy.subject, text: copy.text }); } catch { id = null; }
+    try { id = await post(`xcn-${c.id}`, { from: NOTICE_SENDER, to: [c.email], ...guestCopy(mode === "live"), reply_to: NOTICE_REPLY_TO, subject: copy.subject, text: copy.text }); } catch { id = null; }
     if (id === null) return out("attention", "SEND_NOT_CONFIRMED");            // the claim lapses after 15 minutes; the same idempotency key is reused
     let done = false;
     try { done = (await pool.query("SELECT booking.cancellation_notice_done($1, $2, $3) AS ok", [c.id, workerId, id])).rows[0].ok === true; } catch { done = false; }

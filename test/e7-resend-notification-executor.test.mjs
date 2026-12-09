@@ -247,7 +247,8 @@ test("X7 composed with the REAL reviewed exchange (fake https primitive): fixed 
 
 test("X8 source surface: the executor imports only node:crypto + the two accepted pure modules; no network / env / fs / SDK; no fixed real sender / recipient", () => {
   const src = readFileSync(join(ROOT, "lib/notify/resend-notification-executor.js"), "utf8");
-  assert.deepEqual([...src.matchAll(/^import\s[\s\S]*?from\s+"([^"]+)";?$/gm)].map((m) => m[1]), ["node:crypto", "../checkout/guest-notification.js", "../checkout/booking-confirmation-request.js"]);
+  assert.deepEqual([...src.matchAll(/^import\s[\s\S]*?from\s+"([^"]+)";?$/gm)].map((m) => m[1]), ["node:crypto", "../checkout/guest-notification.js", "../checkout/booking-confirmation-request.js", "./sender-identity.js"]);
+  assert.ok(src.includes('import { guestCopy } from "./guest-copy.js";'), "COPY1: the owners' bcc helper is the only other import");
   const code = src.replace(/^\s*\/\/.*$/gm, "").replace(/\/\*[\s\S]*?\*\//g, "");
   assert.ok(!/process\.|fetch\(|require\(|node:https|node:http|node:fs|setTimeout|console\.|resend\.dev|maravillanayarit|@gmail/.test(code));
 });

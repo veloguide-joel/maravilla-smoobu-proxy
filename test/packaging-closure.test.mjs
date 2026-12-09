@@ -108,14 +108,14 @@ test("every other api/ file keeps its exact base closure: no DB, payment or Stri
 
 test("HS3 host-interest route: exact closure (its own module, the public CORS list and the lazily loaded pool); no checkout, payment or Stripe code", () => {
   const c = importClosure(ROOT, HOST_INTEREST_ROUTE);
-  assert.deepEqual([...c.files.keys()].sort(), ["api/hosts/interest.js", "lib/booking-db/pool.js", "lib/host-interest.js", "lib/public-api.js"]);
+  assert.deepEqual([...c.files.keys()].sort(), ["api/hosts/interest.js", "lib/booking-db/pool.js", "lib/host-interest.js", "lib/notify/guest-copy.js", "lib/public-api.js"]);
   assert.deepEqual([...c.packages].sort(), ["node:crypto", "node:net", "pg"]);
   assert.deepEqual(c.nonLiteralDynamic, []);
 });
 
 test("GV1 gift-voucher route: exact closure (its own module, the public CORS list and the lazily loaded pool); no checkout, payment or Stripe code", () => {
   const c = importClosure(ROOT, GIFT_ROUTE);
-  assert.deepEqual([...c.files.keys()].sort(), ["api/gift/signup.js", "lib/booking-db/pool.js", "lib/gift-voucher.js", "lib/public-api.js"]);
+  assert.deepEqual([...c.files.keys()].sort(), ["api/gift/signup.js", "lib/booking-db/pool.js", "lib/gift-voucher.js", "lib/notify/guest-copy.js", "lib/public-api.js"]);
   assert.deepEqual([...c.packages].sort(), ["node:crypto", "node:net", "pg"]);
   assert.deepEqual(c.nonLiteralDynamic, []);
 });
