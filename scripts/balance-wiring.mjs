@@ -10,6 +10,7 @@
 // Keys: TEST = sk_test_ only; LIVE = rk_live_ only (the restricted key). Nothing is logged.
 import { renderBalanceEmail, BALANCE_SENDER, BALANCE_REPLY_TO } from "../lib/checkout/balance-copy.js";
 import { homeNameFor } from "../lib/checkout/home-names.js";
+import { guestCopy } from "../lib/notify/guest-copy.js";
 
 const freeze = Object.freeze;
 const isObj = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
@@ -140,7 +141,7 @@ export function createBalanceWiring(o) {
     if (row.recipientOk !== true || typeof row.email !== "string") return false;
     const c = renderBalanceEmail(kind, factsOf(row));
     if (!c.ok) return false;
-    return (await post(`bal-${kind}-${row.intentId}`, { from: BALANCE_SENDER, to: [row.email], reply_to: BALANCE_REPLY_TO, subject: c.subject, text: c.text })) !== null;
+    return (await post(`bal-${kind}-${row.intentId}`, { from: BALANCE_SENDER, to: [row.email], ...guestCopy(mode === "live"), reply_to: BALANCE_REPLY_TO, subject: c.subject, text: c.text })) !== null;
   }
   async function sendOwner(row) {
     const c = renderBalanceEmail("owner", factsOf(row));
