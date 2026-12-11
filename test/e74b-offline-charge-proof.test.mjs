@@ -87,12 +87,12 @@ test("P4/P5 list assessment: malformed counts, duplicates, foreign rows -> incom
   assert.equal(bad([row()], {}, { count: undefined }), "LIST_COUNT_INVALID");
   assert.equal(bad([row(), row()]), "LIST_DUPLICATE_ID");
   assert.equal(bad([row({ reservationId: 88000002 })]), "LIST_FOREIGN_RESERVATION_ROW");          // silent filter failure
-  assert.equal(bad([row({ reservationId: "88000001" })]), "LIST_FOREIGN_RESERVATION_ROW");        // string id at the boundary
+  assert.equal(bad([row({ reservationId: "088000001" })]), "LIST_FOREIGN_RESERVATION_ROW");       // OKFIX4: canonical text ids are accepted; malformed text is not
   assert.equal(bad([row({ listingMapId: 990002 })]), "LIST_FOREIGN_LISTING_ROW");
   assert.equal(bad([row({ id: 2 ** 53 })]), "LIST_ROW_ID_INVALID");
-  assert.equal(bad([row({ id: "501" })]), "LIST_ROW_ID_INVALID");
+  assert.equal(bad([row({ id: "0501" })]), "LIST_ROW_ID_INVALID");                               // OKFIX4: "501" is accepted; malformed text is not
   assert.equal(bad([row({ title: null })]), "LIST_ROW_TITLE_INVALID");
-  assert.equal(bad([row({ amount: "10" })]), "LIST_ROW_AMOUNT_INVALID");
+  assert.equal(bad([row({ amount: "10.005" })]), "LIST_ROW_AMOUNT_INVALID");                       // OKFIX4: "10" / "10.50" are accepted as money text
   assert.equal(bad([5]), "LIST_ROW_MALFORMED");
   const sparse = [row()]; sparse.length = 2;
   assert.equal(bad(sparse, {}, { count: 2 }), "LIST_ROW_MALFORMED");
@@ -288,10 +288,10 @@ test("P12 reply alone is a CANDIDATE (insufficient); every field broken individu
   const c = A(reply());
   assert.equal(c.ok, true); assert.equal(c.sufficient, false); assert.equal(c.chargeId, "777");
   assert.equal(A({ httpStatus: 201, json: reply().json }).ok, true);
-  for (const [o, code] of [[{ id: "777" }, "REPLY_CHARGE_ID_INVALID"], [{ id: 2 ** 53 }, "REPLY_CHARGE_ID_INVALID"], [{ reservationId: 88000002 }, "REPLY_RESERVATION_MISMATCH"],
+  for (const [o, code] of [[{ id: "0777" }, "REPLY_CHARGE_ID_INVALID"], [{ id: "77.7" }, "REPLY_CHARGE_ID_INVALID"], [{ id: 2 ** 53 }, "REPLY_CHARGE_ID_INVALID"], [{ reservationId: 88000002 }, "REPLY_RESERVATION_MISMATCH"],
     [{ listingMapId: 1 }, "REPLY_LISTING_MISMATCH"], [{ type: "refund" }, "REPLY_TYPE"], [{ paymentProvider: "stripe" }, "REPLY_PROVIDER"], [{ status: "awaiting" }, "REPLY_STATUS"],
     [{ paymentMethod: "cash" }, "REPLY_METHOD"], [{ title: `${TITLE}x` }, "REPLY_TITLE"], [{ currency: "usd" }, "REPLY_CURRENCY"], [{ amount: 1234.55 }, "REPLY_AMOUNT"],
-    [{ amount: "1234.56" }, "REPLY_AMOUNT"]]) {
+    [{ amount: "1234.57" }, "REPLY_AMOUNT"], [{ amount: "12a" }, "REPLY_AMOUNT"]]) {
     const r = A(reply(o));
     assert.deepEqual([r.code, r.disposition], [code, "unknown_case"], JSON.stringify(o));
   }
@@ -520,12 +520,18 @@ test("P15 list read: explicit paymentProvider null is a lawful UNRELATED row (pr
   assert.equal(bad([docRow({ reservationId: 88000002 })]), "LIST_FOREIGN_RESERVATION_ROW");
   assert.equal(bad([docRow({ listingMapId: 990002 })]), "LIST_FOREIGN_LISTING_ROW");
   assert.equal(bad([docRow({ amount: 10.005 })]), "LIST_ROW_AMOUNT_NOT_EXACT");
-  assert.equal(bad([docRow({ amount: "10" })]), "LIST_ROW_AMOUNT_INVALID");
+  assert.equal(bad([docRow({ amount: "ten" })]), "LIST_ROW_AMOUNT_INVALID");               // OKFIX4: "10" is accepted money text; non-numbers are not
   assert.equal(bad([docRow({ type: "deposit" })]), "LIST_ROW_TYPE_UNKNOWN");
   assert.equal(P.assessChargeList({ read: list([docRow()], {}, { count: 2 }), intent: intent(), config: cfg(), now: NOW }).code, "LIST_COUNT_LENGTH_MISMATCH");
   // a null-provider REFUND row is lawful too (negative exact amount)
   assert.equal(listOk([docRow({ type: "refund", amount: -10, status: "succeeded" })]).rows[0].amountMinor, -1000);
 });
+
+test("OKFIX4 text ids / money from Hostaway: a charge row and a create reply sent as TEXT assess exactly like the JSON-number form", () => {
+  assert.deepEqual(["36613503", 36613503, "0123", "-5", "1.5", " 1", "9007199254740993", ""].map(P.chargeIdToCanonical), ["36613503", "36613503", null, null, null, null, null, null]);
+  assert.equal(P.providerIdToCanonical("36613503"), null, "the strict helper used elsewhere is unchanged");
+  assert.deepEqual(["876.11", 876.11, "10", "-10.00", "10.005", "1e3", "ten"].map(P.providerAmount), [876.11, 876.11, 10, -10, null, null, null]);
+}, () => {});
 
 test("P16 null provider never weakens the marker proofs: an unrelated null-provider row is neither marker, look-alike nor same-amount conflict; the exact-marker row with a NULL provider is counted as a marker (case-only, no eligibility) but can NEVER confirm a recording (CONFIRM_STATE_MISMATCH); same-amount-paid and look-alike rows with null provider keep their conflict outcomes; create reply / confirming read still require the literal \"offline\"", () => {
   const nullRow = (o = {}) => row({ id: 601, title: "Charge", paymentMethod: "credit_card_online", status: "awaiting", paymentProvider: null, ...o });
