@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' https://hostaway-platform.s3.us-west-2.amazonaws.com; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex, nofollow">
 <title>MiCasaDirect — Secure checkout</title>
@@ -14,12 +14,21 @@
 <header class="brand"><a class="brand-id" href="https://www.micasadirect.com/" aria-label="MiCasaDirect home"><svg class="brand-mark" viewBox="0 0 120 70" aria-hidden="true" focusable="false"><defs><clipPath id="mv-roof"><rect x="0" y="0" width="120" height="52"/></clipPath></defs><polyline class="brand-roof" clip-path="url(#mv-roof)" points="-6,66 40,10 60,34 80,10 126,66"/><path class="brand-wave" d="M22 58 C 38 43, 56 43, 71 50 C 85 57, 98 56, 111 49 C 100 64, 83 68, 67 60 C 52 52, 38 50, 22 58 Z"/></svg><span class="brand-name" translate="no">MiCasa<span>Direct</span></span></a><span id="mv-brand-note" class="brand-note">Secure checkout</span><nav id="mv-nav" class="site-nav" aria-label="MiCasaDirect" hidden><a href="https://www.micasadirect.com/">Stays</a><a href="https://www.micasadirect.com/guides/bucerias">Bucerías guide</a><a href="manage.html">Manage booking</a><a href="https://www.micasadirect.com/contact">Contact</a></nav></header>
 <p id="mv-test-banner" class="banner" role="note" hidden><strong>Test environment.</strong> No real booking is made and no real card is charged.</p>
 <main id="mv-app">
+<div class="layout">
+<aside id="mv-summary" class="summary" aria-label="Your stay" hidden>
+  <p id="mv-save" class="save-line" hidden></p>
+  <div class="sum-card">
+    <div class="sum-home"><img id="mv-sum-img" alt="" width="112" height="112" hidden><div><strong id="mv-sum-name" class="sum-name" translate="no"></strong><span id="mv-sum-tag" class="muted"></span></div></div>
+    <div class="sum-row"><span class="sum-label">Dates</span><span id="mv-sum-dates" translate="no"></span></div>
+    <div class="sum-row"><span class="sum-label">Guests</span><span id="mv-sum-guests"></span></div>
+    <div id="mv-sum-price" class="sum-price" hidden><span class="sum-label">Price details</span><ul id="mv-price" class="price"></ul></div>
+  </div>
+</aside>
+<div class="flow">
   <p id="mv-badge" class="badge" hidden></p>
   <h1 id="mv-title" tabindex="-1">One moment…</h1>
   <p id="mv-text"></p>
   <p id="mv-stay" class="stay" translate="no" hidden></p>
-  <ul id="mv-price" class="price"></ul>
-  <p id="mv-save" class="save-line" hidden></p>
   <p id="mv-ask" class="ask" hidden>Questions before you book? We live in Bucerías and answer quickly: <a id="mv-ask-wa" href="https://wa.me/523221377495" target="_blank" rel="noopener">WhatsApp us</a> or <a href="mailto:info@micasadirect.com">email info@micasadirect.com</a>.</p>
   <p id="mv-notice" class="notice" hidden></p>
   <p id="mv-diag" class="diag" hidden></p>
@@ -34,13 +43,14 @@
     <button type="submit" id="mv-create-submit">See the total price</button>
   </form>
 
-  <form id="mv-voucher" class="voucher" hidden>
-    <label>Gift voucher code <input name="voucherCode" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="HOLA-XXXX-XXXX" maxlength="20"></label>
+  <form id="mv-voucher" class="voucher card" hidden>
+    <label>Discount code (optional) <input name="voucherCode" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="HOLA-XXXX-XXXX" maxlength="20"></label>
     <button type="submit" id="mv-voucher-submit">Apply</button>
   </form>
   <p id="mv-voucher-note" class="voucher-note" role="status" hidden></p>
 
-  <form id="mv-details" hidden>
+  <form id="mv-details" class="card" hidden>
+    <h2 class="card-title">Contact details</h2>
     <label>First name <input name="firstName" autocomplete="given-name" required></label>
     <label>Last name <input name="lastName" autocomplete="family-name" required></label>
     <label>Email <input type="email" name="email" autocomplete="email" required></label>
@@ -61,7 +71,7 @@
     <button type="submit" id="mv-details-submit">Continue</button>
   </form>
 
-  <div id="mv-pay" hidden>
+  <div id="mv-pay" class="card" hidden>
     <p id="mv-plan-pay" class="plan-line" translate="no" hidden></p>
     <button type="button" id="mv-pay-btn">Continue to secure payment</button>
     <p class="muted">Payment is taken by card on Stripe's secure page. We never see your card number.</p>
@@ -97,6 +107,8 @@
     <p id="mv-reset-warn" class="muted"></p>
     <button type="button" id="mv-restart" class="secondary" aria-describedby="mv-reset-warn">Leave this booking on this device…</button>
   </section>
+</div>
+</div>
 </main>
 </body>
 </html>

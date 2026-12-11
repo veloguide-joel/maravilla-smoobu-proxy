@@ -50,7 +50,7 @@ test("P4-1 wording: every screen has guest wording without test wording; a confi
 
 test("P4-1 page: strict CSP, no inline script or style, every element the script uses exists, no test wording in the markup", () => {
   const html = read("checkout.html"); const js = read("checkout.js");
-  assert.match(html, /Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'"/);
+  assert.match(html, /Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' https:\/\/hostaway-platform\.s3\.us-west-2\.amazonaws\.com; base-uri 'none'; form-action 'none'"/);
   assert.doesNotMatch(html, /<script(?![^>]*src=)|<style|\son[a-z]+=|style="/);
   assert.match(html, /<meta name="robots" content="noindex, nofollow">/);
   const ids = [...js.matchAll(/\$\("([a-z-]+)"\)|show\("([a-z-]+)"|form\("([a-z-]+)"\)/g)].map((m) => m[1] || m[2] || m[3]);

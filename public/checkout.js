@@ -54,7 +54,7 @@ export function guestCopy(v) {
   switch (v.screen) {
     case "create": return { title: "Your stay", text: "Check the details below, then continue to see the total price." };
     case "loading": return { title: "One moment…", text: "" };
-    case "details": return { title: "Your details", text: "Review the total, then enter your details. Nothing is charged at this step." };
+    case "details": return { title: "Your details", text: "Check your stay and total, then enter your details. Nothing is charged at this step." };
     case "pay": return { title: "Ready for payment", text: "Continue to our secure payment page (Stripe) to pay by card." };
     case "redirecting": return { title: "Opening the secure payment page…", text: "" };
     case "payWait": return { title: "Checking your payment", text: "You are back from the payment page. We are confirming the result with our system. Please do not pay again. This page updates by itself." };
@@ -222,6 +222,21 @@ export async function readCheckoutConfig(fetchFn) {
   } catch { return null; }
 }
 
+/** LOOK1: name, tagline and photo of one home from the public catalog (same origin, no personal data). Only Hostaway's photo host. -> object | null */
+export const PHOTO_HOST = "https://hostaway-platform.s3.us-west-2.amazonaws.com/";
+export async function summaryHome(fetchFn, listingId) {
+  try {
+    const r = await fetchFn("/api/booking/listings", { method: "GET", credentials: "omit", cache: "default", referrerPolicy: "no-referrer", redirect: "error", mode: "same-origin" });
+    if (r.status !== 200) return null;
+    const j = await r.json();
+    const list = Array.isArray(j) ? j : (j && Array.isArray(j.listings) ? j.listings : []);
+    const h = list.find((x) => x && Number(x.id) === listingId);
+    if (!h) return null;
+    const txt = (v, n) => (typeof v === "string" && v.length <= n && !/[<>\u0000-\u001f]/.test(v) ? v : null);
+    return Object.freeze({ name: txt(h.name, 80), tagline: txt(h.tagline, 80), img: typeof h.img === "string" && h.img.startsWith(PHOTO_HOST) && h.img.length < 400 ? h.img : null });
+  } catch { return null; }
+}
+
 export async function startApp(doc, win) {
   const $ = (id) => doc.getElementById(id);
   const show = (id, on) => { $(id).hidden = !on; };
@@ -234,6 +249,19 @@ export async function startApp(doc, win) {
   const pol = $("mv-policy-list"); pol.replaceChildren();
   for (const line of CANCELLATION_POLICY) { const li = doc.createElement("li"); li.textContent = line; pol.append(li); }
   const stayLine = stay ? `${stay.name || `Property ${stay.listingId}`} · ${longDate(stay.from)} to ${longDate(stay.to)} · ${stay.nights} night${stay.nights === 1 ? "" : "s"} · ${stay.guests} guest${stay.guests === 1 ? "" : "s"}` : "";
+  // LOOK1: the stay summary card (photo / name from the public catalog, same origin; dates and guests from the link)
+  if (stay) {
+    doc.body.classList.add("has-summary"); show("mv-summary", true);
+    $("mv-sum-name").textContent = stay.name || `Property ${stay.listingId}`;
+    $("mv-sum-dates").textContent = `${longDate(stay.from)} – ${longDate(stay.to)} · ${stay.nights} night${stay.nights === 1 ? "" : "s"}`;
+    $("mv-sum-guests").textContent = `${stay.guests} guest${stay.guests === 1 ? "" : "s"}`;
+    summaryHome(win.fetch.bind(win), stay.listingId).then((h) => {
+      if (!h) return;
+      if (h.name) $("mv-sum-name").textContent = h.name;
+      if (h.tagline) $("mv-sum-tag").textContent = h.tagline;
+      if (h.img) { $("mv-sum-img").src = h.img; show("mv-sum-img", true); }
+    });
+  }
   let announced = null; let autoStarted = false; let ctl = null; let lastScreen = null; let lastNotice = null; let lastPrice = null;   // GV2
   let waiting = false; let waitStartedAt = null; let autoTimer = null;   // P7-1 automatic checking
   let tipTimer = null; let tipAt = 0;                                    // W2 "while you wait"
@@ -255,8 +283,9 @@ export async function startApp(doc, win) {
       $("mv-diag").textContent = codes.length ? `Support code: ${codes.join(", ")}` : ""; $("mv-diag").hidden = !codes.length;
       const p = $("mv-price"); p.replaceChildren();
       if (v.price) {
-        for (const l of v.price.lines) { const li = doc.createElement("li"); li.textContent = `${l.label}: ${formatMoney(l.amountMinor, v.price.currency)}`; p.append(li); }
-        const t = doc.createElement("li"); t.className = "total"; t.textContent = `Total: ${formatMoney(v.price.totalMinor, v.price.currency)}`; p.append(t);
+        const row = (label, amount, cls) => { const li = doc.createElement("li"); if (cls) li.className = cls; const a = doc.createElement("span"); a.textContent = label; const b = doc.createElement("span"); b.textContent = amount; li.append(a, b); p.append(li); };
+        for (const l of v.price.lines) row(l.label, formatMoney(l.amountMinor, v.price.currency));
+        row(`Total (${v.price.currency})`, formatMoney(v.price.totalMinor, v.price.currency), "total");
       }
       // PRICE1: on the steps before payment, what booking direct saves (taxes included) and a way to ask before booking
       const before = ["details", "pay"].includes(v.screen);
@@ -264,6 +293,7 @@ export async function startApp(doc, win) {
       $("mv-save").textContent = save ? `You save ${formatMoney(save, v.price.currency)} compared with booking this home on Airbnb (taxes included).` : ""; show("mv-save", !!save);
       $("mv-ask-wa").href = `https://wa.me/523221377495?text=${encodeURIComponent(`Hi! I have a question about booking ${stayLine || "a stay"}.`)}`;
       show("mv-ask", before || (v.screen === "create" && !!stay));
+      show("mv-sum-price", !!v.price);
       show("mv-create", v.screen === "create" && !!stay && !isUnbookable(v.notice)); show("mv-details", v.screen === "details"); show("mv-pay", v.screen === "pay" || (v.retry === "details" && v.canPay));
       show("mv-policy", ["create", "details", "pay"].includes(v.screen) && !noStay);
       show("mv-ack-create", v.screen === "createUncertain");
