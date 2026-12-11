@@ -113,7 +113,7 @@ test("no private or internal data leaks (keys or values)", async () => {
     "wifi", "WiFi", "secret", "4321", "lockbox", "WhatsApp", "password", "<script", "alert(", "houseRules", "No parties", "Key under", "cancellation", "flexible", "879507",
     "airbnb", "muscache", "LIC-1", "License", "INTERNAL-", "internalListingName", "price", "2200", "cleaningFee", "Tax", "fake-token", "_schema", "_meta", "upstream", "publicCandidate", "flags"];
   for (const f of FORBIDDEN) assert.equal(text.includes(f), false, `leaked: ${f}`);
-  for (const l of res.body.listings) assert.deepEqual(l.area, { lat: 20.7525, lng: -105.3325, radiusM: 450 }); // MAP1: grid cell only
+  for (const l of res.body.listings) assert.deepEqual(l.area, { lat: 20.75375, lng: -105.33125, radiusM: 225 }); // MAP1: grid cell only
 });
 
 test("description is published only when the private-content scan is clean (owner decision 2026-11-27), as bounded plain text", async () => {
