@@ -18,6 +18,9 @@
   <h1 id="mv-title" tabindex="-1">One moment…</h1>
   <p id="mv-text"></p>
   <p id="mv-stay" class="stay" translate="no" hidden></p>
+  <ul id="mv-price" class="price"></ul>
+  <p id="mv-save" class="save-line" hidden></p>
+  <p id="mv-ask" class="ask" hidden>Questions before you book? We live in Bucerías and answer quickly: <a id="mv-ask-wa" href="https://wa.me/523221377495" target="_blank" rel="noopener">WhatsApp us</a> or <a href="mailto:info@micasadirect.com">email info@micasadirect.com</a>.</p>
   <p id="mv-notice" class="notice" hidden></p>
   <p id="mv-diag" class="diag" hidden></p>
   <p id="mv-announce" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></p>
@@ -30,11 +33,6 @@
   <form id="mv-create" hidden>
     <button type="submit" id="mv-create-submit">See the total price</button>
   </form>
-
-  <section id="mv-policy" class="policy" aria-labelledby="mv-policy-title" hidden>
-    <h2 id="mv-policy-title">Cancellation policy</h2>
-    <ul id="mv-policy-list"></ul>
-  </section>
 
   <form id="mv-voucher" class="voucher" hidden>
     <label>Gift voucher code <input name="voucherCode" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="HOLA-XXXX-XXXX" maxlength="20"></label>
@@ -55,6 +53,10 @@
       <label class="check"><input type="radio" name="payPlan" value="full"> <span id="mv-plan-full"></span></label>
       <p class="muted">With the deposit, we save your card securely with Stripe and charge the balance automatically on that date. We email you a receipt.</p>
     </fieldset>
+    <section id="mv-policy" class="policy" aria-labelledby="mv-policy-title" hidden>
+      <h2 id="mv-policy-title">Cancellation policy</h2>
+      <ul id="mv-policy-list"></ul>
+    </section>
     <label class="check"><input type="checkbox" id="mv-terms"> <span id="mv-terms-label"></span></label>
     <button type="submit" id="mv-details-submit">Continue</button>
   </form>
@@ -89,7 +91,6 @@
   <p id="mv-balance" class="plan-line" translate="no" hidden></p>
   <aside id="mv-tip" class="tip" aria-label="While you wait" hidden><span class="tip-kicker">While you wait</span><strong id="mv-tip-title"></strong><span id="mv-tip-text"></span></aside>
   <p id="mv-done" class="done" hidden><a id="mv-done-manage" class="cta" href="manage.html">View my booking</a><a class="cta cta-2" href="https://www.micasadirect.com/guides/bucerias">Explore the Bucerías guide</a><a class="cta cta-2" href="https://www.micasadirect.com/">Back to MiCasaDirect</a></p>
-  <ul id="mv-price" class="price"></ul>
   <p class="actions"><button type="button" id="mv-refresh" hidden>Refresh status</button></p>
 
   <section id="mv-reset" class="reset-zone" aria-label="Clear this page" hidden>
