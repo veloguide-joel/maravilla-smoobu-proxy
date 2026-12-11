@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' https://hostaway-platform.s3.us-west-2.amazonaws.com; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex, nofollow">
+<title>MiCasaDirect — Book both homes</title>
+<link rel="stylesheet" href="checkout.css">
+<script type="module" src="split.js"></script>
+</head>
+<body>
+<header class="brand"><a class="brand-id" href="https://www.micasadirect.com/" aria-label="MiCasaDirect home"><svg class="brand-mark" viewBox="0 0 120 70" aria-hidden="true" focusable="false"><defs><clipPath id="mv-roof"><rect x="0" y="0" width="120" height="52"/></clipPath></defs><polyline class="brand-roof" clip-path="url(#mv-roof)" points="-6,66 40,10 60,34 80,10 126,66"/><path class="brand-wave" d="M22 58 C 38 43, 56 43, 71 50 C 85 57, 98 56, 111 49 C 100 64, 83 68, 67 60 C 52 52, 38 50, 22 58 Z"/></svg><span class="brand-name" translate="no">MiCasa<span>Direct</span></span></a><span class="brand-note">Secure checkout</span></header>
+<p id="sp-test-banner" class="banner" role="note" hidden><strong>Test environment.</strong> No real booking is made and no real card is charged.</p>
+<main id="sp-app">
+<div class="layout">
+<aside class="summary" aria-label="Your two homes">
+  <p id="sp-save" class="save-line" hidden></p>
+  <div id="sp-homes"></div>
+  <div class="sum-card"><div class="sum-row"><span class="sum-label">Total for both homes</span><strong id="sp-total" translate="no">…</strong></div></div>
+</aside>
+<div class="flow">
+  <h1 id="sp-title" tabindex="-1">One moment…</h1>
+  <p id="sp-text"></p>
+  <p class="ask">Questions before you book? We live in Bucerías and answer quickly: <a id="sp-ask-wa" href="https://wa.me/523221377495" target="_blank" rel="noopener">WhatsApp us</a> or <a href="mailto:info@micasadirect.com">email info@micasadirect.com</a>.</p>
+  <p id="sp-notice" class="notice" data-level="warn" hidden></p>
+
+  <form id="sp-details" class="card" hidden>
+    <h2 class="card-title">Contact details</h2>
+    <p class="muted">One form for both homes.</p>
+    <div class="pair">
+      <label>First name <input name="firstName" autocomplete="given-name" required></label>
+      <label>Last name <input name="lastName" autocomplete="family-name" required></label>
+    </div>
+    <div class="pair">
+      <label>Email <input type="email" name="email" autocomplete="email" required></label>
+      <label>Confirm email <input type="email" name="emailConfirm" autocomplete="off" autocapitalize="off" spellcheck="false" required></label>
+    </div>
+    <p class="muted">Your confirmations are sent to this address, so please check it carefully.</p>
+    <label>Phone (optional) <input type="tel" name="phone" autocomplete="tel"></label>
+    <div id="sp-plans"></div>
+    <section class="policy" aria-labelledby="sp-policy-title">
+      <h2 id="sp-policy-title">Two bookings, each with its own terms</h2>
+      <p id="sp-two"></p>
+      <p><strong>Cancellation policy (each home)</strong></p>
+      <ul id="sp-policy-list"></ul>
+    </section>
+    <label class="check"><input type="checkbox" id="sp-terms" required> <span id="sp-terms-label"></span></label>
+    <button type="submit" id="sp-submit">Continue to payment</button>
+    <p class="muted">Next you pay for each home on Stripe's secure page, one after the other. Both homes are held for you while you pay. We never see your card number.</p>
+  </form>
+</div>
+</div>
+</main>
+</body>
+</html>
