@@ -222,6 +222,38 @@ export function createNoticeWiring(o) {
   return freeze({ sendNotice });
 }
 
+// OKFIX2: one plain e-mail to the owners (info@ on LIVE, the Resend sink on TEST) per open case — the database (0044) says which cases are
+// due and records each sent e-mail; the Resend idempotency key (one per case) stops a double send if two runs overlap.
+export const OWNER_ALERT_TEXT = freeze({
+  OFFLINE_CHARGE_OUTCOME_UNKNOWN: "The guest has paid and the reservation is in Hostaway, but the system could not confirm that the payment was recorded in Hostaway. The guest's confirmation e-mail is on hold until this is checked.",
+  RESERVATION_OUTCOME_UNKNOWN: "The guest's card is authorised, but the system could not confirm whether the reservation was created in Hostaway. Nothing is charged until this is checked.",
+  CAPTURE_OUTCOME_UNKNOWN: "The reservation is in Hostaway, but the system could not confirm whether the guest's card was charged. Check Stripe before doing anything else."
+});
+export function renderOwnerAlert({ kind, ref, home, from, to }) {
+  const what = OWNER_ALERT_TEXT[kind] ?? `The booking system stopped this booking for a person to check (code ${kind}).`;
+  return freeze({ subject: `Booking ${ref} needs a look`, text: [`Booking ${ref} needs a look.`, "", `Home: ${home}`, `Dates: ${from} to ${to}`, "", what, "",
+    "Nothing more will happen to this booking automatically until it is checked. Ask Claude to look into it, with the booking reference above.",
+    "", "— MiCasaDirect booking system"].join("\n") });
+}
+/** createAlertWiring({ mode, resendKey, fetch? }) -> { sendOwnerAlert(row) -> provider message id | null } */
+export function createAlertWiring(o) {
+  if (!isObj(o) || (o.mode !== "test" && o.mode !== "live")) refuse("MODE_INVALID");
+  if (typeof o.resendKey !== "string" || !RESEND_KEY_RE.test(o.resendKey)) refuse("CREDENTIAL_INVALID");
+  const { mode } = o; const key = o.resendKey;
+  const doFetch = typeof o.fetch === "function" ? o.fetch : (...a) => globalThis.fetch(...a);
+  const iso = (d) => (d instanceof Date ? d.toISOString().slice(0, 10) : String(d));
+  async function sendOwnerAlert(row) {
+    const note = renderOwnerAlert({ kind: row.kind, ref: row.ref, home: homeNameFor(mode, Number(row.listing_id)) ?? `Home ${row.listing_id}`, from: iso(row.from_date), to: iso(row.to_date) });
+    const r = await doFetch(RESEND_URL, { method: "POST", signal: AbortSignal.timeout(15000),
+      headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json", "Idempotency-Key": `owner-alert-${row.case_id}` },
+      body: JSON.stringify({ from: NOTICE_SENDER, to: [NOTICE_OWNER_TO[mode]], subject: note.subject, text: note.text }) });
+    if (!r || r.status !== 200) return null;
+    const j = await r.json().catch(() => null);
+    return isObj(j) && typeof j.id === "string" && /^[A-Za-z0-9-]{1,100}$/.test(j.id) ? j.id : null;
+  }
+  return freeze({ sendOwnerAlert });
+}
+
 // ---------------------------------------------------------------------------------------------------------------------
 // P2d-2: booking confirmation wiring (deps.sendConfirmation). ONE accepted notification-worker invocation for ONE booking, through the
 // accepted Resend executor and exchange. The worker owns every fence: eligibility class, recipient scope by database marker (0030), claim,
