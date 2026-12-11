@@ -93,6 +93,7 @@ function world({ nightly = 250, echoRef = true, live = false, refOnFirstRead = t
     },
     listOfflineCharges: async (req) => {
       w.calls.push("listOfflineCharges");
+      if (w.hideCharges) return { httpStatus: 200, json: { status: "success", result: [], count: 0, offset: null } };          // OKFIX: Hostaway list lag
       const rows = w.charges.filter((c) => String(c.reservationId) === String(req.query.reservationId)).map((c) => ({ ...c }));
       return { httpStatus: 200, json: { status: "success", result: rows, count: rows.length, offset: null } };
     },
@@ -103,6 +104,8 @@ function world({ nightly = 250, echoRef = true, live = false, refOnFirstRead = t
         paymentMethod: req.body.paymentMethod, amount: req.body.amount, status: "paid", paymentProvider: "offline" };
       w.charges.push(ch);
       if (w.mode.record === "appliedThen503") return { httpStatus: 503, json: { status: "fail", result: "upstream unavailable (mock)" } };
+      if (w.mode.record === "unusableIdLag") w.hideCharges = true;                                                         // OKFIX: the list lags behind
+      if (w.mode.record === "unusableId" || w.mode.record === "unusableIdLag") return { httpStatus: 201, json: { status: "success", result: { id: null } } };   // OKFIX: made, no usable id
       return { httpStatus: 201, json: { status: "success", result: { ...ch } } };
     }
   };
@@ -657,6 +660,36 @@ test("P2c-2c LIVE mode on a 'live' database: two approved listings, two bookings
     assert.equal(exitCodeFor(r), 1);
   } finally { await db.owner.query("UPDATE booking.instance SET environment = 'test'"); }
   assert.equal((await db.owner.query("SELECT environment FROM booking.instance")).rows.map((x) => x.environment).join(), "test", "marker restored");
+});
+
+test("OKFIX pipeline: Hostaway makes the payment record but its reply has no usable id → (a) the quick re-check confirms in the same run; (b) with list lag: open case + ONE owner e-mail, then the worker's own re-check 15 minutes later confirms; ONE record write each", async () => {
+  const notBefore = cutoffNow();
+  const cfg = { mode: "test", workerId: "mv-t", listings: usd([606998]), notBefore, maxIntents: 10 };
+  const all = []; let mine = () => [];
+  const alertDeps = { sendOwnerAlert: async (row) => { all.push(row); return `re-${all.length}`; } };   // other tests' open cases are e-mailed too: count only ours
+  // (a) no lag
+  const wa = world(); const ba = await authorizedBooking(wa); wa.mode.record = "unusableId";
+  const ra = await runPipelineOnce(db.app, cfg, { ...wiring([[wa, ba]]), ...alertDeps });
+  assert.deepEqual([ra.intents.find((x) => x.intentId === ba.id).outcome, provWrites(wa), all.filter((x) => x.ref === ba.ref).length], ["CONFIRMED", [1, 1, 1], 0], JSON.stringify(ra));
+  // (b) lag: the list does not show the new charge yet
+  const wb = world(); const bb = await authorizedBooking(wb); wb.mode.record = "unusableIdLag";
+  const deps = { ...wiring([[wb, bb]]), ...alertDeps };
+  mine = () => all.filter((x) => x.ref === bb.ref);
+  const r1 = await runPipelineOnce(db.app, cfg, deps);
+  assert.equal((await loadIntent(db.app, bb.id)).status, "payment_captured");
+  // the booking waits for the re-check (PENDING, not a failed run); the owners get ONE plain e-mail about it
+  const e1 = r1.intents.find((x) => x.intentId === bb.id);
+  assert.deepEqual([e1.outcome, e1.code, mine().length, mine()[0].kind], ["PENDING", "NOT_DUE", 1, "OFFLINE_CHARGE_OUTCOME_UNKNOWN"], JSON.stringify(r1));
+  const r2 = await runPipelineOnce(db.app, cfg, deps);                       // not due yet: no read, no second e-mail, not "attention"
+  assert.deepEqual([r2.intents.find((x) => x.intentId === bb.id).outcome, mine().length], ["PENDING", 1], JSON.stringify(r2));
+  // TEST SETUP: 20 minutes pass; Hostaway now lists the charge
+  const op = (await db.app.query("SELECT id FROM booking.external_operations WHERE intent_id = $1 AND op_type = 'hostaway.record_offline_charge'", [bb.id])).rows[0];
+  await F.ownerManagedHistory(db.owner, "UPDATE booking.external_operations SET dispatched_at = dispatched_at - interval '20 minutes', created_at = created_at - interval '20 minutes' WHERE id = $1", [op.id]);
+  await db.owner.query("UPDATE booking.intent_work SET next_action_at = now() - interval '1 second' WHERE intent_id = $1", [bb.id]);
+  wb.hideCharges = false;
+  const r3 = await runPipelineOnce(db.app, cfg, deps);
+  assert.equal((await loadIntent(db.app, bb.id)).status, "confirmed", JSON.stringify(r3));
+  assert.deepEqual([provWrites(wb), mine().length], [[1, 1, 1], 1], "never a second write, never a second e-mail");
 });
 
 // ---------------------------------------------------------------------------------------------------------------------
