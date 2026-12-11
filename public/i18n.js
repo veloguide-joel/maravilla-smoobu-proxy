@@ -224,7 +224,9 @@
     [/^We couldn't continue with this booking\. Please try again in a moment\. (.*)$/, function () { return "No pudimos continuar con esta reserva. Intenta de nuevo en un momento. " + HELP; }],
     [/^We couldn't save your details\. Please check them and try again\. (.*)$/, function () { return "No pudimos guardar tus datos. Revísalos e intenta de nuevo. " + HELP; }],
     [/^We couldn't open the payment page\. Nothing was charged\. Please try again in a moment\. (.*)$/, function () { return "No pudimos abrir la página de pago. No se cobró nada. Intenta de nuevo en un momento. " + HELP; }],
-    [/^Hi! I have a question about booking/, function () { return null; }]
+    [/^Hi! I have a question about booking/, function () { return null; }],
+    // screen-reader announcement: "<title>. <notice>" -- both halves translated, or neither
+    [/^([^.]{2,80})\. (.{4,})$/, function (m) { var a = tr(m[1]), b = tr(m[2]); return typeof a === "string" && typeof b === "string" ? a + ". " + b : undefined; }]
   ];
   var HELP = "Si sigue pasando, escribe a " + C + " con el código de soporte de abajo.";
   function depRest(rest) {
