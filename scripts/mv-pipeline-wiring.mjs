@@ -18,6 +18,7 @@ import { createE7HostawaySend, createE7StripeTestSend, createE7StripeLiveSend } 
 import { createE7RealExchange } from "./e7-connected/real-exchange.mjs";
 import { runNotificationStep, NOTIFICATION_V2_OPTION_KEY, NOTIFICATION_PROVIDER_OPTION_KEY, NOTIFICATION_COPY_OPTION_KEY, NOTIFICATION_HOME_OPTION_KEY } from "../lib/booking-db/notification-worker.js";
 import { homeNameFor } from "../lib/checkout/home-names.js";
+import { guestLangOf } from "../lib/checkout/guest-lang.js";
 import { renderCancellationNotice, renderOwnerNote } from "../lib/checkout/cancellation-notice-copy.js";
 import { createResendNotificationExecutor } from "../lib/notify/resend-notification-executor.js";
 import { createHostawayConversationExecutor, findReservationConversation } from "../lib/notify/hostaway-conversation-executor.js";
@@ -208,7 +209,8 @@ export function createNoticeWiring(o) {
     if (c.status !== "claimed") return out("attention", typeof c.code === "string" ? c.code : "CLAIM_REFUSED");
     if (kind === "refunded" && (!Number.isSafeInteger(verifiedMinor) || c.refundedMinor !== verifiedMinor)) return out("attention", "REFUND_AMOUNT_NOT_VERIFIED");
     const home = homeNameFor(mode, listingId) ?? "Your MiCasaDirect home";
-    const copy = renderCancellationNotice({ kind, firstName: c.firstName, home, from: c.from, to: c.to, ref: c.ref, refundedMinor: c.refundedMinor, currency: c.currency });
+    const lang = await guestLangOf(pool, intentId);                                     // ES3
+    const copy = renderCancellationNotice({ kind, firstName: c.firstName, home, from: c.from, to: c.to, ref: c.ref, refundedMinor: c.refundedMinor, currency: c.currency, lang });
     if (!copy.ok) return out("attention", copy.code);
     let id = null;
     try { id = await post(`xcn-${c.id}`, { from: NOTICE_SENDER, to: [c.email], ...guestCopy(mode === "live"), reply_to: NOTICE_REPLY_TO, subject: copy.subject, text: copy.text }); } catch { id = null; }
@@ -259,7 +261,7 @@ export function createAlertWiring(o) {
 // accepted Resend executor and exchange. The worker owns every fence: eligibility class, recipient scope by database marker (0030), claim,
 // lease, latch, render and receipt. The sender is the verified MiCasaDirect address; the recipient comes only from the database.
 export const CONFIRMATION_SENDER = freeze({ fromAddress: "bookings@mail.micasadirect.com", fromName: "MiCasaDirect" });
-export const CONFIRMATION_LOCALE = "en";
+export const CONFIRMATION_LOCALE = "en";   // ES3: the default; a booking made on the Spanish site is confirmed in Spanish (guestLangOf)
 /** E3: the copy the runner sends: home name, readable dates, Manage my booking link (owner-approved 2026-11-28). Needs migration 0033.
  *  A listing with no name in the fixed list gets the previous copy (P2d-3, needs 0031) rather than no e-mail. */
 export const CONFIRMATION_COPY_CONTRACT = "bcc-v3";
@@ -301,8 +303,9 @@ export function createConfirmationWiring(o) {
     }
     if (!ex || ex.ok !== true) refuse("EXECUTOR_INVALID");
     const home = homeNameFor(mode, intentRef.listingId);
+    const locale = (await guestLangOf(pool, intentRef.id)) === "es" ? "es" : CONFIRMATION_LOCALE;
     return runNotificationStep(pool, { env: { VERCEL_ENV: "preview", MV_E7_NOTIFICATION_WORKER: "enabled" }, workerId: `mvp-${runId}`.slice(0, 60), listingIds: [intentRef.listingId],
-      intentId: intentRef.id, sender: { ...CONFIRMATION_SENDER }, clock: Date.now, [NOTIFICATION_V2_OPTION_KEY]: CONFIRMATION_LOCALE,
+      intentId: intentRef.id, sender: { ...CONFIRMATION_SENDER }, clock: Date.now, [NOTIFICATION_V2_OPTION_KEY]: locale,
       [NOTIFICATION_PROVIDER_OPTION_KEY]: ex.executor,
       ...(home === null ? { [NOTIFICATION_COPY_OPTION_KEY]: CONFIRMATION_COPY_CONTRACT_FALLBACK }
         : { [NOTIFICATION_COPY_OPTION_KEY]: CONFIRMATION_COPY_CONTRACT, [NOTIFICATION_HOME_OPTION_KEY]: home }), ...live });

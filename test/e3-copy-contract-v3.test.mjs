@@ -38,7 +38,7 @@ test("E3 copy es: the same structure; the policy lines are the bcc-v2 ones, byte
   const L = r.copy.text.split("\n"), v2 = renderBookingConfirmationV2({ template: "booking_confirmed", locale: "es", facts: facts() }).copy.text.split("\n");
   assert.deepEqual(L.slice(0, 8), ["Tu reservación de MiCasaDirect está confirmada.", "", `Propiedad: ${HOME}`, "Referencia de la reservación: MV-ABCDEF12",
     "Llegada (check-in): martes, 18 de mayo de 2027", "Salida (check-out): jueves, 20 de mayo de 2027", "Noches: 2", "Huéspedes: 2"]);
-  assert.deepEqual(L.slice(10, 13), ["Consulta tu reservación, o solicita un cambio o una cancelación:", "https://book.micasadirect.com/manage.html#MV-ABCDEF12",
+  assert.deepEqual(L.slice(10, 13), ["Consulta tu reservación, o solicita un cambio o una cancelación:", "https://book.micasadirect.com/manage.html?lang=es#MV-ABCDEF12",
     "Necesitarás esta referencia de reservación y el correo electrónico con el que reservaste."]);
   assert.deepEqual(L.slice(14, 18), v2.slice(8, 12), "cancellation policy: identical to bcc-v2");
   assert.deepEqual(L.slice(-3), ["¿Preguntas? Escribe a info@micasadirect.com.", "", "MiCasaDirect"]);

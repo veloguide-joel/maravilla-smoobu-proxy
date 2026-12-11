@@ -117,7 +117,7 @@ export const hasVoucherLine = (price) => !!price && Array.isArray(price.lines) &
 export function planDate(iso) {
   if (typeof iso !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(iso)) return "";
   const d = new Date(`${iso}T12:00:00Z`);
-  return Number.isNaN(d.getTime()) ? "" : d.toLocaleDateString("en-US", { timeZone: "UTC", year: "numeric", month: "long", day: "numeric" });
+  return Number.isNaN(d.getTime()) ? "" : d.toLocaleDateString(globalThis.MV_LANG === "es" ? "es-MX" : "en-US", { timeZone: "UTC", year: "numeric", month: "long", day: "numeric" });
 }
 /** DEP1: the three plan sentences (pure; amounts already server-computed) */
 export function planCopy(kind, x, currency) {
@@ -129,9 +129,9 @@ export function planCopy(kind, x, currency) {
   return "";
 }
 export function formatMoney(minor, currency) {
-  try { return new Intl.NumberFormat("en-US", { style: "currency", currency }).format(minor / 100); } catch { return `${(minor / 100).toFixed(2)} ${currency}`; }
+  try { const s = new Intl.NumberFormat("en-US", { style: "currency", currency }).format(minor / 100); return globalThis.MV_LANG === "es" && currency === "USD" ? s.replace("$", "US$") : s; } catch { return `${(minor / 100).toFixed(2)} ${currency}`; }
 }
-export const longDate = (iso) => { try { return new Intl.DateTimeFormat("en-US", { weekday: "short", year: "numeric", month: "short", day: "numeric", timeZone: "UTC" }).format(new Date(`${iso}T00:00:00Z`)); } catch { return iso; } };
+export const longDate = (iso) => { try { return new Intl.DateTimeFormat(globalThis.MV_LANG === "es" ? "es-MX" : "en-US", { weekday: "short", year: "numeric", month: "short", day: "numeric", timeZone: "UTC" }).format(new Date(`${iso}T00:00:00Z`)); } catch { return iso; } };
 
 // P7-1: while a paid booking is being confirmed the page checks by itself; the guest never has to press Refresh status.
 // The server allows 40 status reads per booking per 10 minutes; one read every 30 s stays well inside that, next to the controller's own reads.
