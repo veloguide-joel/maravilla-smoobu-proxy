@@ -429,11 +429,11 @@ export async function startApp(doc, win) {
     else if (hasVoucherLine(lastPrice)) vNote(VOUCHER_APPLIED);
   });
   $("mv-retry-btn").addEventListener("click", () => { if (c.state.retry === "details" && typeof $("mv-details").reportValidity === "function" && !$("mv-details").reportValidity()) return; if (c.state.retry === "details" && !emailsOk()) return; if (c.state.retry === "details") rememberEmail(); c.retryUncertain(details()); });
-  $("mv-ack-create-btn").addEventListener("click", () => { if (win.confirm("An earlier request may exist. Start a new booking request anyway?")) c.acknowledgeUncertainCreate(); });
+  $("mv-ack-create-btn").addEventListener("click", () => { if (win.confirm(globalThis.MV_LANG === "es" ? "Puede que exista una solicitud anterior. ¿Empezar una nueva solicitud de reserva de todos modos?" : "An earlier request may exist. Start a new booking request anyway?")) c.acknowledgeUncertainCreate(); });
   $("mv-refresh").addEventListener("click", () => c.refresh());
   // P4-1b: clear the finished booking from this tab (nothing is sent), then ask for the new stay's price
   $("mv-new-btn").addEventListener("click", () => { if (!stay || !offerNewStay(lastScreen, stay)) return; autoStarted = true; forgetEmail(); c.startOver(); c.create({ from: stay.from, to: stay.to, guests: stay.guests }); });
-  $("mv-restart").addEventListener("click", () => { if (win.confirm("Clear this booking from this page? This does not cancel a booking or a payment.")) { autoStarted = true; forgetEmail(); c.startOver(); } });
+  $("mv-restart").addEventListener("click", () => { if (win.confirm(globalThis.MV_LANG === "es" ? "¿Quitar esta reserva de esta página? Esto no cancela ninguna reserva ni pago." : "Clear this booking from this page? This does not cancel a booking or a payment.")) { autoStarted = true; forgetEmail(); c.startOver(); } });
   c.init();
   return c;
 }
