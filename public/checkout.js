@@ -172,6 +172,8 @@ export function journeyFor(screen) {
   return Object.freeze(JOURNEY_STEPS.map((label, i) => Object.freeze({ label, state: i < now ? "done" : i === now ? "now" : "todo" })));
 }
 /** W2: what the guest saved against the Airbnb total, taxes included (the discount line plus the tax that was not charged on it). -> minor units | null */
+/** SAVE1: 16% IVA + 5% lodging tax, as stated on the property page. */
+export const SITE_TAX_RATE = 0.21;
 export function savingOf(price) {
   if (!price || !Array.isArray(price.lines) || !Number.isSafeInteger(price.totalMinor)) return null;
   const d = price.lines.find((l) => l && typeof l.label === "string" && /^Book Direct discount\b.*Airbnb/.test(l.label) && Number.isSafeInteger(l.amountMinor) && l.amountMinor < 0);
@@ -179,6 +181,8 @@ export function savingOf(price) {
   const tax = price.lines.filter((l) => l && l.label === "Taxes" && Number.isSafeInteger(l.amountMinor)).reduce((n, l) => n + l.amountMinor, 0);
   const preTax = price.totalMinor - tax;
   if (!(preTax > 0) || tax < 0) return null;
+  // SAVE1: the property page states Airbnb total (pre-tax x 1.21, rounded) minus the direct total; say the same number to the cent
+  if (Math.abs(tax / preTax - SITE_TAX_RATE) < 0.0005) return Math.round((preTax - d.amountMinor) * (1 + SITE_TAX_RATE)) - price.totalMinor;
   return Math.round(-d.amountMinor * (price.totalMinor / preTax));
 }
 /** W2: shown one at a time while the guest waits. Every line is from our own Bucerías guide. */
