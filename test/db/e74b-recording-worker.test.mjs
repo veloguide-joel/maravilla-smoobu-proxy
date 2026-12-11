@@ -794,3 +794,36 @@ test("OKFIX3: still not in Hostaway after 15 minutes → the case stays, the wor
   const op2 = await recording(b2.id);
   await assert.rejects(db.app.query("SELECT booking.recording_auto_resolve($1, $2, 'rw-1')", [op2.id, ev]), /AUTO_RESOLVE_NOT_ELIGIBLE/);
 });
+
+test("OKFIX4: Hostaway sends ids / listing / amount as TEXT → the normal path records and confirms in one step (no re-check, no case); malformed text is still refused", async () => {
+  const b = await booking();
+  const text = (c) => ({ ...c, id: String(c.id), reservationId: String(c.reservationId), listingMapId: String(c.listingMapId), amount: c.amount.toFixed(2) });
+  const w = world(b, {
+    create: async (req, w2) => { const c = w2.addCharge(req); return { httpStatus: 201, json: { status: "success", result: text(c) } }; },
+    list: (req, w2) => ({ httpStatus: 200, json: { status: "success", result: w2.charges.map(text), count: w2.charges.length, offset: null } })
+  });
+  const r = await step(b, w);
+  assert.ok(r.actions.includes("COMPLETED") && !r.actions.some((a) => a.includes("RECHECK")), JSON.stringify(r.actions));
+  assert.deepEqual([(await intentRow(b.id)).state, (await intentRow(b.id)).offline_charge_id, await unknownCase(b.id)], ["confirmed", String(w.charges[0].id), 0]);
+  const b2 = await booking();
+  const w2 = world(b2, { charges: [charge(b2, { id: "0123" })] });
+  const r2 = await step(b2, w2);
+  assert.equal(w2.calls.createOfflineCharge, 0, JSON.stringify(r2.actions));
+});
+
+test("OKFIX4 + OKFIX3 (the LIVE booking): uncertain recording, the later list carries TEXT ids → the worker's own re-check settles it and confirms", async () => {
+  const b = await booking();
+  const text = (c) => ({ ...c, id: String(c.id), reservationId: String(c.reservationId) });
+  let lag = true;
+  const w = world(b, { create: async (req, w2) => { w2.addCharge(req); return { httpStatus: 201, json: { status: "success", result: { id: null } } }; },
+    list: (req, w2) => (w2.calls.createOfflineCharge && lag ? { httpStatus: 200, json: { status: "success", result: [], count: 0, offset: null } }
+      : { httpStatus: 200, json: { status: "success", result: w2.charges.map(text), count: w2.charges.length, offset: null } }) });
+  await step(b, w, { timeouts: { recheckGapMs: 5 } });
+  const op = await recording(b.id);
+  assert.equal(op.state, "outcome_unknown");
+  await F.ownerManagedHistory(db.owner, "UPDATE booking.external_operations SET dispatched_at = dispatched_at - interval '20 minutes', created_at = created_at - interval '20 minutes' WHERE id = $1", [op.id]);
+  lag = false;
+  const later = await steps(b, w, 3);
+  assert.ok(later.some((x) => x.actions.includes("READ:LIST:AUTO_RESOLVED")), JSON.stringify(later.map((x) => x.actions)));
+  assert.deepEqual([(await intentRow(b.id)).state, w.calls.createOfflineCharge, await notifies(b.id)], ["confirmed", 1, 1]);
+});
