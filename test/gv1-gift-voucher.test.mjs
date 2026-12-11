@@ -42,8 +42,10 @@ test("codes: HOLA-XXXX-XXXX from an unambiguous alphabet", () => {
 });
 
 test("validation: email required and lower-cased; name optional; the trap field is noticed; unknown fields refused", () => {
-  assert.deepEqual(validateSignup(GOOD), { ok: true, trap: false, value: { name: "Ana Guest", email: "ana@example.invalid" } });
-  assert.deepEqual(validateSignup({ email: "a@b.co", name: "" }).value, { name: null, email: "a@b.co" });
+  assert.deepEqual(validateSignup(GOOD), { ok: true, trap: false, value: { name: "Ana Guest", email: "ana@example.invalid", lang: "en" } });
+  assert.deepEqual(validateSignup({ email: "a@b.co", name: "" }).value, { name: null, email: "a@b.co", lang: "en" });
+  assert.equal(validateSignup({ ...GOOD, lang: "es" }).value.lang, "es");   // ES3
+  assert.equal(validateSignup({ ...GOOD, lang: "fr" }).ok, false);
   assert.equal(validateSignup({ ...GOOD, website: "x" }).trap, true);
   for (const bad of [null, [], { ...GOOD, extra: 1 }, { name: "x" }, { email: "nope" }, { ...GOOD, name: "x".repeat(121) }, { email: `${"x".repeat(250)}@b.co` }])
     assert.equal(validateSignup(bad).ok, false, JSON.stringify(bad).slice(0, 60));

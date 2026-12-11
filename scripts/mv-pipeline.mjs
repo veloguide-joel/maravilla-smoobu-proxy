@@ -382,7 +382,7 @@ export async function main(env = process.env, out = (line) => process.stdout.wri
     let balance = {};
     if (env.MV_PIPELINE_BALANCE !== "off") {
       const { createBalanceWiring } = await import("./balance-wiring.mjs");
-      balance = { balance: createBalanceWiring({ mode: p.wiring.mode, stripeKey: p.wiring.stripeKey, resendKey, hostawaySend: wiring.hostawaySend }) };
+      balance = { balance: createBalanceWiring({ mode: p.wiring.mode, stripeKey: p.wiring.stripeKey, resendKey, hostawaySend: wiring.hostawaySend, pool }) };
     }
     return say(await runPipelineOnce(pool, p.cfg, { ...wiring, ...conf, ...notice, ...balance, ...alert }));
   } catch (e) {
