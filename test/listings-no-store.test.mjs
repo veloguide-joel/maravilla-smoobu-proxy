@@ -91,11 +91,11 @@ test("the handler never sets an ETag or answers 304 itself (Vercel's helper does
   assert.equal("etag" in r.headers, false); assert.notEqual(r.statusCode, 304);
 });
 
-test("public-field whitelist unchanged (20 keys) under the new cache policy", async () => {
+test("public-field whitelist (21 keys, MAP1 added area) under the new cache policy", async () => {
   scenario = "ok"; const h = await fresh();
   const r = await call(h, { origin: UI_FEATURE });
   for (const l of r.body.listings) assert.deepEqual(Object.keys(l).sort(), [...PUBLIC_LISTING_KEYS].sort());
-  assert.equal(PUBLIC_LISTING_KEYS.length, 20);
+  assert.equal(PUBLIC_LISTING_KEYS.length, 21);
 });
 
 test("source guard: no browser max-age remains in the listings route", async () => {

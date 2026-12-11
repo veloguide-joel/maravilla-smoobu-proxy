@@ -27,7 +27,7 @@ function rawListing(over = {}) {
     ],
     thumbnailUrl: "https://a0.muscache.com/im/pictures/thumb.jpg",
     // --- private / forbidden material that must never leak ---
-    address: "Calle 5 de Mayo 12, Bucerías", street: "Calle 5 de Mayo 12", zipcode: "63732", lat: 20.75, lng: -105.33,
+    address: "Calle 5 de Mayo 12, Bucerías", street: "Calle 5 de Mayo 12", zipcode: "63732", lat: 20.7531, lng: -105.3317,
     contactName: "Owner Name", contactEmail: "owner@example.com", contactPhone1: "+52 1 322 000 0000",
     doorSecurityCode: "4321", wifiUsername: "casa-wifi", wifiPassword: "secret-pass",
     airbnbListingUrl: "https://airbnb.com/rooms/1", bookingcomPropertyRoomName: "x", vrboPropertyId: "y",
@@ -37,7 +37,7 @@ function rawListing(over = {}) {
   };
 }
 // Substrings that must not appear anywhere in the public JSON (keys or values).
-const FORBIDDEN = ["address", "street", "zipcode", "63732", "\"lat\"", "\"lng\"", "20.75", "105.33", "contact", "owner@", "+52", "door", "4321", "wifi", "secret-pass",
+const FORBIDDEN = ["address", "street", "zipcode", "63732", "20.7531", "105.3317", "contact", "owner@", "+52", "door", "4321", "wifi", "secret-pass",
   "airbnb.com", "bookingcom", "vrbo", "cleaningFee", "Tax", "License", "LIC-1", "invoic", "price", "2200", "internalListingName", "_schema", "_meta"];
 
 test("module is pure: no network, env, clock or imports", () => {
@@ -148,4 +148,18 @@ test("input is not mutated", () => {
   const before = JSON.stringify(raw);
   toPublicListing(raw, 603564);
   assert.equal(JSON.stringify(raw), before);
+});
+
+test("MAP1: only the coarse grid cell is published, never the point", () => {
+  const l = toPublicListing(rawListing(), 603564).listing;
+  assert.deepEqual(l.area, { lat: 20.7525, lng: -105.3325, radiusM: 450 });
+  // every point in the same cell gives the same output
+  assert.deepEqual(toPublicListing(rawListing({ lat: 20.7549, lng: -105.3301 }), 603564).listing.area, l.area);
+  // the circle covers the whole cell (half-diagonal of a 0.005-degree cell is under 400 m here)
+  for (const [lat, lng] of [[20.75, -105.335], [20.755, -105.33]]) {
+    const dy = (lat - l.area.lat) * 111320, dx = (lng - l.area.lng) * 111320 * Math.cos(lat * Math.PI / 180);
+    assert.ok(Math.hypot(dx, dy) < l.area.radiusM);
+  }
+  for (const [lat, lng] of [[null, null], ["", ""], ["x", "y"], [0, 0], [40.7, -74], [20.75, undefined]])
+    assert.equal(toPublicListing(rawListing({ lat, lng }), 603564).listing.area, null, `${lat},${lng}`);
 });
