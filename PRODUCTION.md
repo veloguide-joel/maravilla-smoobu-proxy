@@ -778,3 +778,14 @@ pay in full. Eligible when arrival is MORE than 90 days away (at exactly 90 the 
   (Hostaway Direct, host note explains; price shown is Hostaway's estimate, the guest paid on Airbnb); Tokeet feed removed.
 - No Tokeet feeds remain. Both checked on the public quote/split endpoints (unavailable for those dates).
 - PRICE1 (checkout): total + Airbnb saving + WhatsApp/email question line directly under the stay; cancellation policy beside the accept box.
+
+## MAP1/MAP2 — "Where you'll be" map (live 2026-12-11)
+- Public listings carry `area` {lat,lng,radiusM}: the home's Hostaway coordinates snapped to a fixed 0.0025° grid (~275 m); only the cell centre is published, radius 225 m covers the whole cell. Missing/outside-bay coordinates → null (no map).
+- booking-ui home pages show the section (self-hosted Leaflet, OpenStreetMap tiles), the owner's line per building (AREA_TEXT.byBuilding in consumer/booking-test.html) and "exact address sent after you book". Hacienda 5 de Mayo has no building line yet.
+- A wrong circle means the home's location in Hostaway is wrong; fix it there. After editing booking-test.html, run `node tools/seo/prerender-properties.mjs`.
+
+## SPLIT2 — "Book both homes" (live 2026-12-11)
+- public/split.html + split.js: prices both stays (two intents), one details form, opens BOTH Stripe payment pages before leaving (the pay step is what claims a home's dates), then sends the guest to home 1's payment. checkout.html offers home 2 (sessionStorage `mv.split.v1`) as soon as home 1 is authorized; "Both homes are booked" when home 2 completes.
+- Owner rules: two separate bookings, each with its own price, deposit plan and terms; if the second isn't completed the first stands under its own terms (shown before agreeing). No vouchers on split stays (vouchers are owner-specific; current $50 voucher valid only on the owner's own homes — scope per owner when other hosts join).
+- The hold protects against other MiCasaDirect checkouts, not an Airbnb booking landing in the minute between payments; then the guest is offered "Book my second home again".
+- Step 2 (with host onboarding): one card entry, both-or-nothing, per-owner payouts.
