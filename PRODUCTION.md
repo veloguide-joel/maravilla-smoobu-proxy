@@ -789,3 +789,10 @@ pay in full. Eligible when arrival is MORE than 90 days away (at exactly 90 the 
 - Owner rules: two separate bookings, each with its own price, deposit plan and terms; if the second isn't completed the first stands under its own terms (shown before agreeing). No vouchers on split stays (vouchers are owner-specific; current $50 voucher valid only on the owner's own homes — scope per owner when other hosts join).
 - The hold protects against other MiCasaDirect checkouts, not an Airbnb booking landing in the minute between payments; then the guest is offered "Book my second home again".
 - Step 2 (with host onboarding): one card entry, both-or-nothing, per-owner payouts.
+
+## ES3 (2026-12-11): Spanish checkout and e-mails — TEST
+- PRs #384, #385 (+ ES3c) on e7-test. Migration 0045 (`booking.intent_guests.lang`, default 'en') applied on TEST; LIVE packet `db/apply/es3-0045-live.sql` ready, NOT applied.
+- Booking pages: `public/i18n.js` reads `?lang=es|en` (links from the guest site carry it; kept in localStorage `mv.lang`), EN|ES switch, Spanish texts, es-MX dates, US$. USD / pay-in-your-currency note before payment (both languages).
+- Details step accepts `lang`; e-mails follow it: confirmation (bcc-v3 es, manage link `?lang=es`), balance (guest e-mails), cancellation/refund notices, gift voucher (sign-up `lang`).
+- TEST check: Spanish details step stored lang 'es'; English rows unchanged.
+- To go LIVE (with the Spanish site): apply 0045 on LIVE first, then promote e7-test -> production; this touches the pipeline, so the owner updates MV_LIVE_APPROVED_REF afterwards. booking-ui es1 -> main after the proxy (the /es gift page sends `lang`, refused by the old sign-up API).
