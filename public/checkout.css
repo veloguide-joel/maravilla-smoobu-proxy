@@ -103,3 +103,6 @@ form.voucher label { flex: 1 1 200px; }
 #mv-details input, #mv-voucher input { padding: 11px 12px; border-radius: 8px; }
 #mv-details-submit, #mv-pay-btn { padding: 14px 18px; font-size: 1.05rem; border-radius: 10px; }
 .has-summary #mv-stay { display: none !important; }
+/* LOOK2: first / last name and email / confirm side by side (one column on narrow phones) */
+.pair { display: grid; gap: 10px; grid-template-columns: 1fr; } @media (min-width: 480px) { .pair { grid-template-columns: 1fr 1fr; } }
+.pair label { min-width: 0; } .pair input { width: 100%; }
