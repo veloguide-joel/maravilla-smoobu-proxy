@@ -54,7 +54,7 @@ export function guestCopy(v) {
   switch (v.screen) {
     case "create": return { title: "Your stay", text: "Check the details below, then continue to see the total price." };
     case "loading": return { title: "One moment…", text: "" };
-    case "details": return { title: "Your details", text: "Review the total, then enter your details. Nothing is charged at this step." };
+    case "details": return { title: "Your details", text: "Check your stay and total, then enter your details. Nothing is charged at this step." };
     case "pay": return { title: "Ready for payment", text: "Continue to our secure payment page (Stripe) to pay by card." };
     case "redirecting": return { title: "Opening the secure payment page…", text: "" };
     case "payWait": return { title: "Checking your payment", text: "You are back from the payment page. We are confirming the result with our system. Please do not pay again. This page updates by itself." };
