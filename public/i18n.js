@@ -137,7 +137,9 @@
     "Automatic checks stopped.": "Las revisiones automáticas se detuvieron.",
     // price lines
     "Accommodation": "Hospedaje", "Weekly discount": "Descuento semanal", "Monthly discount": "Descuento mensual",
-    "Length-of-stay discount": "Descuento por estancia larga", "Gift voucher": "Vale de regalo", "Taxes": "Impuestos", "Cleaning fee": "Limpieza",
+    "Length-of-stay discount": "Descuento por estancia larga", "Gift voucher": "Vale de regalo", "Taxes": "Impuestos", "Cleaning fee": "Limpieza", "Cleaning Fee": "Limpieza",
+    "This clears this page only.": "Esto solo limpia esta página.", "Start a new booking…": "Empezar una nueva reserva…",
+    "This only clears this page. It does not cancel a booking or a payment, and this page will no longer be able to show its status.": "Esto solo limpia esta página. No cancela ninguna reserva ni pago, y esta página ya no podrá mostrar su estado.",
     "Checking the price…": "Revisando el precio…",
     // wait tips (from our Bucerías guide)
     "The beach": "La playa", "One long, wide sandy beach on the bay. The water is generally calm: good for swimming, paddleboarding and long walks.": "Una playa larga y ancha de arena en la bahía. El agua suele estar tranquila: buena para nadar, hacer paddle y dar largas caminatas.",
@@ -211,6 +213,7 @@
     [/^Deposit paid: (.+?)\.(.*)$/, function (m) { return "Depósito pagado: " + m[1] + "." + depRest(m[2]); }],
     [/^Refunded: (.+) to the card you paid with\.$/, function (m) { return "Reembolsado: " + m[1] + " a la tarjeta con la que pagaste."; }],
     [/^How would you like to pay for (.+)\?$/, function (m) { return "¿Cómo quieres pagar " + m[1] + "?"; }],
+    [/^(Studio|\d+ BR)(?: • (\d+(?:\.\d+)?) Bath)?(?: • (.+))?$/, function (m) { var p = [m[1] === "Studio" ? "Estudio" : m[1].replace(" BR", m[1] === "1 BR" ? " recámara" : " recámaras")]; if (m[2]) p.push(m[2] + (m[2] === "1" ? " baño" : " baños")); if (m[3]) p.push(m[3]); return p.join(" • "); }],
     [/^Home (\d)$/, function (m) { return "Casa " + m[1]; }],
     [/^Property (\d+)$/, function (m) { return "Propiedad " + m[1]; }],
     [/^(\d+) nights?$/, function (m) { return m[1] + (m[1] === "1" ? " noche" : " noches"); }],
