@@ -778,3 +778,8 @@ pay in full. Eligible when arrival is MORE than 90 days away (at exactly 90 the 
   (Hostaway Direct, host note explains; price shown is Hostaway's estimate, the guest paid on Airbnb); Tokeet feed removed.
 - No Tokeet feeds remain. Both checked on the public quote/split endpoints (unavailable for those dates).
 - PRICE1 (checkout): total + Airbnb saving + WhatsApp/email question line directly under the stay; cancellation policy beside the accept box.
+
+## MAP1/MAP2 — "Where you'll be" map (live 2026-12-11)
+- Public listings carry `area` {lat,lng,radiusM}: the home's Hostaway coordinates snapped to a fixed 0.0025° grid (~275 m); only the cell centre is published, radius 225 m covers the whole cell. Missing/outside-bay coordinates → null (no map).
+- booking-ui home pages show the section (self-hosted Leaflet, OpenStreetMap tiles), the owner's line per building (AREA_TEXT.byBuilding in consumer/booking-test.html) and "exact address sent after you book". Hacienda 5 de Mayo has no building line yet.
+- A wrong circle means the home's location in Hostaway is wrong; fix it there. After editing booking-test.html, run `node tools/seo/prerender-properties.mjs`.
