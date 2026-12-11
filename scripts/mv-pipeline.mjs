@@ -56,7 +56,11 @@ export function validatePipelineConfig(cfg) {
 }
 
 const SELECT_SQL = `SELECT i.id::text AS id, i.ref, i.listing_id, i.state,
-         (SELECT count(*)::int FROM booking.reconciliation_cases c WHERE c.intent_id = i.id AND c.status = 'open') AS open_cases
+         (SELECT count(*)::int FROM booking.reconciliation_cases c WHERE c.intent_id = i.id AND c.status = 'open') AS open_cases,
+         -- OKFIX3: only "payment record uncertain after an unusable reply" cases: the recording worker re-checks Hostaway itself (read only)
+         (NOT EXISTS (SELECT 1 FROM booking.reconciliation_cases c WHERE c.intent_id = i.id AND c.status = 'open' AND c.kind <> 'OFFLINE_CHARGE_OUTCOME_UNKNOWN')
+          AND EXISTS (SELECT 1 FROM booking.external_operations o WHERE o.intent_id = i.id AND o.op_type = 'hostaway.record_offline_charge'
+                        AND o.state = 'outcome_unknown' AND o.error_code IN ('REPLY_REPLY_RESULT_NOT_OBJECT', 'REPLY_REPLY_CHARGE_ID_INVALID'))) AS recheck
     FROM booking.intents i
    WHERE i.environment = $1 AND i.listing_id = ANY($2::int[]) AND i.state = ANY($3::text[]) AND i.created_at >= $5::timestamptz
    ORDER BY i.created_at, i.id
@@ -106,9 +110,11 @@ export async function runPipelineOnce(pool, cfgIn, deps = {}) {
   const followups = { code: null, open: 0, refundsChecked: 0, refundsRecorded: 0, emailsSent: 0, held: 0, unknown: 0, attention: 0 };
   // DEP1: balances of deposit bookings (present in the result only when the balance step is wired). code: null | BALANCE_NOT_INSTALLED | DONE | NEEDS_REVIEW
   const balances = { code: null, worked: 0, charged: 0, failed: 0, unknown: 0, linkPaid: 0, recorded: 0, emails: 0, ownerAlerts: 0, attention: 0 };
+  // OKFIX2: owner e-mails for open cases (present in the result only when wired). code: null | ALERTS_NOT_INSTALLED | DONE | NEEDS_REVIEW
+  const alerts = { code: null, due: 0, sent: 0, failed: 0 };
   const out = (outcome, code) => freeze({ version: MV_PIPELINE_VERSION, mode: v.ok ? v.cfg.mode : null, outcome, code,
     counts: freeze({ ...counts }), intents: freeze(intents.map(freeze)), confirmations: freeze({ ...confirmations }), cancellations: freeze({ ...cancellations }), followups: freeze({ ...followups }),
-    ...(deps.balance ? { balances: freeze({ ...balances }) } : {}) });
+    ...(deps.balance ? { balances: freeze({ ...balances }) } : {}), ...(typeof deps.sendOwnerAlert === "function" ? { alerts: freeze({ ...alerts }) } : {}) });
   if (!v.ok) return out("REFUSED", v.code);
   if (typeof deps.buildPhases !== "function") return out("REFUSED", "PROVIDER_WIRING_REQUIRED");
   const cfg = v.cfg;
@@ -125,7 +131,7 @@ export async function runPipelineOnce(pool, cfgIn, deps = {}) {
       const entry = { intentId: row.id, listingId: Number(row.listing_id), outcome: null, code: null, writes: null };
       intents.push(entry);
       if (ATTENTION_STATES.includes(row.state)) { entry.outcome = "ATTENTION"; entry.code = `STATE_${String(row.state).toUpperCase()}`; counts.attention += 1; continue; }
-      if (row.open_cases > 0) { entry.outcome = "ATTENTION"; entry.code = "OPEN_CASE"; counts.attention += 1; continue; }
+      if (row.open_cases > 0 && row.recheck !== true) { entry.outcome = "ATTENTION"; entry.code = "OPEN_CASE"; counts.attention += 1; continue; }
       let r;
       try {
         const built = await deps.buildPhases(freeze({ id: row.id, ref: row.ref, listingId: Number(row.listing_id) }), cfg);
@@ -227,6 +233,7 @@ export async function runPipelineOnce(pool, cfgIn, deps = {}) {
     // 3 attempts); a definite refusal is "failed" (the guest gets the payment link), no answer leaves the claim to lapse and retry later.
     // Then, per booking and at most once each: receipt, Hostaway record, failure e-mail, reminder after 3 days, owner alert after 7 days.
     if (deps.balance) await runBalanceStep(client, cfg, deps.balance, balances);
+    if (typeof deps.sendOwnerAlert === "function") await runOwnerAlerts(client, deps.sendOwnerAlert, alerts);
     const bad = counts.stopped + counts.attention + confirmations.attention + cancellations.attention + followups.attention + balances.attention;
     const worked = counts.candidates + confirmations.candidates + cancellations.recorded + followups.refundsRecorded + followups.emailsSent + balances.worked;
     return out(bad > 0 ? "ATTENTION" : "OK", bad > 0 ? "NEEDS_REVIEW" : worked === 0 ? "NOTHING_TO_DO" : "DONE");
@@ -234,6 +241,21 @@ export async function runPipelineOnce(pool, cfgIn, deps = {}) {
     if (locked) await client.query("SELECT pg_advisory_unlock(hashtext($1), 0)", [LOCK_NAME]).catch(() => {});
     client.release();
   }
+}
+
+/** OKFIX2: e-mail the owners once per open case (0044). Before 0044 is installed: ALERTS_NOT_INSTALLED, nothing sent. A failed send is retried
+ *  on the next run (nothing recorded). The open case itself already makes the run ATTENTION; a failed alert adds nothing to that. */
+async function runOwnerAlerts(client, send, alerts) {
+  let rows;
+  try { rows = (await client.query("SELECT * FROM booking.owner_alerts_due(5)")).rows; } catch { alerts.code = "ALERTS_NOT_INSTALLED"; return; }
+  alerts.due = rows.length;
+  for (const row of rows) {
+    let id = null;
+    try { id = await send(row); } catch { id = null; }
+    if (id === null) { alerts.failed += 1; continue; }
+    try { await client.query("SELECT booking.owner_alert_sent($1, $2) AS ok", [row.case_id, id]); alerts.sent += 1; } catch { alerts.failed += 1; }
+  }
+  alerts.code = alerts.failed > 0 ? "NEEDS_REVIEW" : "DONE";
 }
 
 export const MAX_BALANCES = 10;        // balance rows worked per run
@@ -345,7 +367,7 @@ export async function main(env = process.env, out = (line) => process.stdout.wri
   if (!p.ok) return say({ version: MV_PIPELINE_VERSION, outcome: "REFUSED", code: p.code });
   let pool = null;
   try {
-    const [{ createBookingPool }, { createWiring, createConfirmationWiring, createNoticeWiring }, { readFile }, { createHash }] = await Promise.all([import("../lib/booking-db/pool.js"), import("./mv-pipeline-wiring.mjs"),
+    const [{ createBookingPool }, { createWiring, createConfirmationWiring, createNoticeWiring, createAlertWiring }, { readFile }, { createHash }] = await Promise.all([import("../lib/booking-db/pool.js"), import("./mv-pipeline-wiring.mjs"),
       import("node:fs/promises"), import("node:crypto")]);
     let ca; try { ca = await readFile(p.db.caFile); } catch { return say({ version: MV_PIPELINE_VERSION, outcome: "REFUSED", code: "CA_UNREADABLE" }); }
     if (ca.length > 16384 || createHash("sha256").update(ca).digest("hex") !== OFFICIAL_CA_SHA256) return say({ version: MV_PIPELINE_VERSION, outcome: "REFUSED", code: "CA_INVALID" });
@@ -354,6 +376,7 @@ export async function main(env = process.env, out = (line) => process.stdout.wri
     const resendKey = typeof env[RESEND_KEY_ENV] === "string" && env[RESEND_KEY_ENV] !== "" ? env[RESEND_KEY_ENV] : null;   // optional: absent = confirmations not wired
     const conf = resendKey === null ? {} : createConfirmationWiring({ mode: p.wiring.mode, pool, resendKey, runId: p.wiring.runId, hostawaySend: wiring.hostawaySend });
     const notice = resendKey === null ? {} : createNoticeWiring({ mode: p.wiring.mode, pool, resendKey, workerId: p.cfg.workerId });   // XC2: same optional key
+    const alert = resendKey === null ? {} : createAlertWiring({ mode: p.wiring.mode, resendKey });                                       // OKFIX2: same optional key
     // DEP1: the balance step uses the pipeline's own Stripe key and Hostaway transport. On by default (it does nothing until a deposit
     // booking's balance is due, and reports BALANCE_NOT_INSTALLED before 0038); MV_PIPELINE_BALANCE=off turns it off.
     let balance = {};
@@ -361,7 +384,7 @@ export async function main(env = process.env, out = (line) => process.stdout.wri
       const { createBalanceWiring } = await import("./balance-wiring.mjs");
       balance = { balance: createBalanceWiring({ mode: p.wiring.mode, stripeKey: p.wiring.stripeKey, resendKey, hostawaySend: wiring.hostawaySend }) };
     }
-    return say(await runPipelineOnce(pool, p.cfg, { ...wiring, ...conf, ...notice, ...balance }));
+    return say(await runPipelineOnce(pool, p.cfg, { ...wiring, ...conf, ...notice, ...balance, ...alert }));
   } catch (e) {
     return say({ version: MV_PIPELINE_VERSION, outcome: "REFUSED", code: safe(e && e.code, "RUNNER_FAILED") });
   } finally { if (pool) await pool.end().catch(() => {}); }

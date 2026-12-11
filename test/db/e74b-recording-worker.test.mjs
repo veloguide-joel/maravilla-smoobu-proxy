@@ -718,3 +718,79 @@ test("C141 record fence after the claim: REAL marker live / intent environment l
     assert.deepEqual(rows.map((x) => x.idempotency_key), [key0], `${name}: one record row, same key`);
   }
 });
+
+test("OKFIX1: a 2xx create reply with an unusable charge id → the worker looks again; the charge appears on a later list → confirmed, ONE write, no case", async () => {
+  const b = await booking();
+  let hidden = 2;   // Hostaway lag: the next two list reads after the write do not show the new charge yet
+  const w = world(b, {
+    create: async (req, w2) => { w2.addCharge(req); return { httpStatus: 201, json: { status: "success", result: { id: null, reservationId: Number(b.rid) } } }; },
+    list: (req, w2) => { if (w2.calls.createOfflineCharge && hidden > 0) { hidden -= 1; return { httpStatus: 200, json: { status: "success", result: [], count: 0, offset: null } }; } return w2.listReply(); }
+  });
+  const r = await step(b, w, { timeouts: { recheckGapMs: 5 } });
+  assert.ok(r.actions.includes("ASSESS:REPLY_UNUSABLE:REPLY_CHARGE_ID_INVALID") && r.actions.includes("READ:LIST:RECHECK_FOUND") && r.actions.includes("COMPLETED"), JSON.stringify(r.actions));
+  assert.deepEqual([r.writes, w.calls.createOfflineCharge, (await recording(b.id)).state, await unknownCase(b.id), (await intentRow(b.id)).state], [1, 1, "succeeded", 0, "confirmed"]);
+  assert.equal((await intentRow(b.id)).offline_charge_id, String(w.charges[0].id));
+});
+
+test("OKFIX1: unusable reply and the charge never appears → after the bounded re-checks ONE unknown settlement + case (as before); no second write", async () => {
+  const b = await booking();
+  const w = world(b, { create: async () => ({ httpStatus: 201, json: { status: "success", result: { id: "x" } } }) });
+  const r = await step(b, w, { timeouts: { recheckGapMs: 5 } });
+  assert.ok(r.actions.includes("UNKNOWN:REPLY_REPLY_CHARGE_ID_INVALID"), JSON.stringify(r.actions));
+  assert.equal(r.actions.filter((a) => a.startsWith("READ:LIST:RECHECK_") && a.endsWith(":RECHECK_ZERO_MATCH")).length, 4);
+  assert.deepEqual([r.writes, (await recording(b.id)).state, await unknownCase(b.id)], [1, "outcome_unknown", 1]);
+  await steps(b, w, 2, { timeouts: { recheckGapMs: 5 } });
+  assert.equal(w.calls.createOfflineCharge, 1);
+});
+
+test("OKFIX1: a reply whose fields DIFFER (not just an unusable id) still opens the case at once, with no re-check", async () => {
+  const b = await booking();
+  const w = world(b, { create: async (req, w2) => { const c = w2.addCharge(req); return { httpStatus: 201, json: { status: "success", result: { ...c, amount: c.amount + 1 } } }; } });
+  const r = await step(b, w, { timeouts: { recheckGapMs: 5 } });
+  assert.ok(r.actions.includes("UNKNOWN:REPLY_REPLY_AMOUNT") && !r.actions.some((a) => a.includes("RECHECK")), JSON.stringify(r.actions));
+});
+
+test("OKFIX3: an uncertain recording (unusable 2xx reply) whose charge IS in Hostaway → 15 minutes later the worker reads Hostaway, settles it itself (0044) and confirms; ONE write, ONE guest.notify, case resolved", async () => {
+  const b = await booking();
+  let showAfterWrite = false;
+  const w = world(b, { create: async (req, w2) => { w2.addCharge(req); return { httpStatus: 201, json: { status: "success", result: { id: null } } }; },
+    list: (req, w2) => (w2.calls.createOfflineCharge && !showAfterWrite ? { httpStatus: 200, json: { status: "success", result: [], count: 0, offset: null } } : w2.listReply()) });
+  const r = await step(b, w, { timeouts: { recheckGapMs: 5 } });
+  assert.ok(r.actions.includes("UNKNOWN:REPLY_REPLY_CHARGE_ID_INVALID"), JSON.stringify(r.actions));
+  const op = await recording(b.id);
+  assert.equal(await unknownCase(b.id), 1);
+  // not due yet: no read
+  const before = w.calls.listOfflineCharges;
+  const early = await steps(b, w, 1);
+  assert.ok(early[0].actions.includes("WAIT:AUTO_RECHECK_NOT_DUE"), JSON.stringify(early[0].actions));
+  assert.equal(w.calls.listOfflineCharges, before);
+  // TEST SETUP: 20 minutes pass (the send is moved back instead of waiting); Hostaway now lists the charge
+  await F.ownerManagedHistory(db.owner, "UPDATE booking.external_operations SET dispatched_at = dispatched_at - interval '20 minutes', created_at = created_at - interval '20 minutes' WHERE id = $1", [op.id]);
+  showAfterWrite = true;
+  const later = await steps(b, w, 3);
+  assert.ok(later.some((x) => x.actions.includes("READ:LIST:AUTO_RESOLVED")), JSON.stringify(later.map((x) => x.actions)));
+  const i = await intentRow(b.id);
+  assert.deepEqual([i.state, i.offline_charge_id, w.calls.createOfflineCharge, await notifies(b.id), await unknownCase(b.id)], ["confirmed", String(w.charges[0].id), 1, 1, 0]);
+  const res = await one("SELECT decision, resolver, justification_code FROM booking.reconciliation_resolutions WHERE operation_id = $1", [op.id]);
+  assert.deepEqual([res.decision, res.justification_code], ["operation_succeeded", "AUTO_CHARGE_FOUND"]);
+});
+
+test("OKFIX3: still not in Hostaway after 15 minutes → the case stays, the worker looks again later (bounded); a field mismatch or other code is never auto-settled", async () => {
+  const b = await booking();
+  const w = world(b, { create: async () => ({ httpStatus: 201, json: { status: "success", result: { id: null } } }) });
+  await step(b, w, { timeouts: { recheckGapMs: 5 } });
+  const op = await recording(b.id);
+  await F.ownerManagedHistory(db.owner, "UPDATE booking.external_operations SET dispatched_at = dispatched_at - interval '20 minutes', created_at = created_at - interval '20 minutes' WHERE id = $1", [op.id]);
+  const later = await steps(b, w, 12);
+  assert.ok(later.some((x) => x.actions.includes("READ:LIST:AUTO_RECHECK:RECHECK_ZERO_MATCH")), JSON.stringify(later.map((x) => x.actions)));
+  assert.ok(later.at(-1).actions.includes("STOP:AUTO_RECHECK_EXHAUSTED"), JSON.stringify(later.at(-1).actions));
+  assert.deepEqual([(await recording(b.id)).state, await unknownCase(b.id), w.calls.createOfflineCharge, (await intentRow(b.id)).state], ["outcome_unknown", 1, 1, "payment_captured"]);
+  // the database function refuses anything outside its narrow scope, whoever calls it
+  const ev = (await one("SELECT id FROM booking.provider_evidence WHERE intent_id = $1 AND kind = 'hostaway_offline_charges' ORDER BY created_at DESC LIMIT 1", [b.id])).id;
+  await assert.rejects(db.app.query("SELECT booking.recording_auto_resolve($1, $2, 'rw-1')", [op.id, ev]), /AUTO_RESOLVE_PROOF_REFUSED|AUTO_RESOLVE_EVIDENCE/);
+  const b2 = await booking();
+  const w2 = world(b2, { create: async (req, ww) => { const c = ww.addCharge(req); return { httpStatus: 201, json: { status: "success", result: { ...c, amount: c.amount + 1 } } }; } });
+  await step(b2, w2, { timeouts: { recheckGapMs: 5 } });
+  const op2 = await recording(b2.id);
+  await assert.rejects(db.app.query("SELECT booking.recording_auto_resolve($1, $2, 'rw-1')", [op2.id, ev]), /AUTO_RESOLVE_NOT_ELIGIBLE/);
+});
