@@ -254,6 +254,12 @@ export async function startApp(doc, win) {
         for (const l of v.price.lines) { const li = doc.createElement("li"); li.textContent = `${l.label}: ${formatMoney(l.amountMinor, v.price.currency)}`; p.append(li); }
         const t = doc.createElement("li"); t.className = "total"; t.textContent = `Total: ${formatMoney(v.price.totalMinor, v.price.currency)}`; p.append(t);
       }
+      // PRICE1: on the steps before payment, what booking direct saves (taxes included) and a way to ask before booking
+      const before = ["details", "pay"].includes(v.screen);
+      const save = before && v.price ? savingOf(v.price) : null;
+      $("mv-save").textContent = save ? `You save ${formatMoney(save, v.price.currency)} compared with booking this home on Airbnb (taxes included).` : ""; show("mv-save", !!save);
+      $("mv-ask-wa").href = `https://wa.me/523221377495?text=${encodeURIComponent(`Hi! I have a question about booking ${stayLine || "a stay"}.`)}`;
+      show("mv-ask", before || (v.screen === "create" && !!stay));
       show("mv-create", v.screen === "create" && !!stay && !isUnbookable(v.notice)); show("mv-details", v.screen === "details"); show("mv-pay", v.screen === "pay" || (v.retry === "details" && v.canPay));
       show("mv-policy", ["create", "details", "pay"].includes(v.screen) && !noStay);
       show("mv-ack-create", v.screen === "createUncertain");
