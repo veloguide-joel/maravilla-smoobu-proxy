@@ -128,10 +128,10 @@ export function planCopy(kind, x, currency) {
   if (kind === "paid") return `Paid today: ${formatMoney(x.paidNowMinor, currency)}. The balance of ${formatMoney(x.balanceMinor, currency)} will be charged to the same card on ${planDate(x.balanceDueOn)}. We will email you a receipt.`;
   return "";
 }
-function formatMoney(minor, currency) {
+export function formatMoney(minor, currency) {
   try { return new Intl.NumberFormat("en-US", { style: "currency", currency }).format(minor / 100); } catch { return `${(minor / 100).toFixed(2)} ${currency}`; }
 }
-const longDate = (iso) => { try { return new Intl.DateTimeFormat("en-US", { weekday: "short", year: "numeric", month: "short", day: "numeric", timeZone: "UTC" }).format(new Date(`${iso}T00:00:00Z`)); } catch { return iso; } };
+export const longDate = (iso) => { try { return new Intl.DateTimeFormat("en-US", { weekday: "short", year: "numeric", month: "short", day: "numeric", timeZone: "UTC" }).format(new Date(`${iso}T00:00:00Z`)); } catch { return iso; } };
 
 // P7-1: while a paid booking is being confirmed the page checks by itself; the guest never has to press Refresh status.
 // The server allows 40 status reads per booking per 10 minutes; one read every 30 s stays well inside that, next to the controller's own reads.
@@ -155,6 +155,28 @@ export const emailsMatch = (a, b) => typeof a === "string" && typeof b === "stri
 // EM2 (owner, 2026-12-01): after payment the page names the address the confirmation goes to, so a guest who typed it wrong (in both
 // boxes) sees it at once. The address is kept only in this tab's session storage, apart from the booking state, and is cleared with it.
 export const SENT_TO_KEY = "mv.checkout.sentTo";
+// SPLIT2: a split stay started on split.html. After home 1 is paid, this page offers home 2's payment (already priced, details sent,
+// payment page open and holding the dates). Stage "a" = home 1 in this tab; "b" = home 2 in this tab.
+export const SPLIT_KEY = "mv.split.v1";
+export const SPLIT_NEXT_SCREENS = Object.freeze(["authorized", "confirming", "finalizing", "complete"]);
+export function readSplit(storage) {
+  try {
+    const v = JSON.parse(storage.getItem(SPLIT_KEY) || "null");
+    const tok = /^[A-Za-z0-9_-]{43}$/;
+    if (!v || !tok.test(v.a || "") || !tok.test(v.b || "") || !["a", "b"].includes(v.stage)) return null;
+    return { a: v.a, b: v.b, stage: v.stage, bName: typeof v.bName === "string" && v.bName ? v.bName.slice(0, 80) : "your second home",
+      bLink: typeof v.bLink === "string" && v.bLink.startsWith("checkout.html?") ? v.bLink : "https://www.micasadirect.com/" };
+  } catch { return null; }
+}
+export function writeSplit(storage, v) { try { storage.setItem(SPLIT_KEY, JSON.stringify(v)); return storage.getItem(SPLIT_KEY) !== null; } catch { return false; } }
+/** SPLIT2: what the page shows for a split stay on this screen: "next" (offer home 2), "done" (both paid) or null */
+export function splitStep(sp, token, screen) {
+  if (!sp || !token) return null;
+  if (sp.stage === "a" && token === sp.a && SPLIT_NEXT_SCREENS.includes(screen)) return "next";
+  if (sp.stage === "b" && token === sp.b && screen === "complete") return "done";
+  return null;
+}
+export const SPLIT_LATE_TEXT = "The hold on your second home has run out, so it needs to be booked again. Your first booking is not affected.";
 export const sentToText = (email, done) => {
   const e = typeof email === "string" ? email.trim() : "";
   if (e.length < 3 || e.length > 254 || !/^[^\s@<>\u0000-\u001f\u007f]+@[^\s@<>\u0000-\u001f\u007f]+$/.test(e)) return "";
@@ -338,6 +360,11 @@ export async function startApp(doc, win) {
       if (tips && tipTimer === null) { showTip(); tipTimer = win.setInterval(() => { tipAt += 1; showTip(); }, TIP_MS); }
       if (!tips && tipTimer !== null) { win.clearInterval(tipTimer); tipTimer = null; }
       show("mv-tip", tips);
+      // SPLIT2: offer home 2 as soon as home 1's payment is approved; say so when both are done
+      const sp = storage ? readSplit(storage) : null;
+      const sstep = splitStep(sp, ctl && ctl.state && ctl.state.st ? ctl.state.st.token : null, v.screen);
+      show("mv-split-next", sstep === "next"); show("mv-split-done", sstep === "done");
+      if (sstep === "next") $("mv-split-name").textContent = sp.bName;
       const ref = BOOKING_REF_RE.test(c.text) ? BOOKING_REF_RE.exec(c.text)[1] : null;
       $("mv-done-manage").setAttribute("href", ref ? `manage.html#${ref}` : "manage.html"); show("mv-done", done);
       show("mv-nav", plan.mode !== "off" || SETTLED_SCREENS.includes(v.screen) || RESET_SCREENS.includes(v.screen)); show("mv-brand-note", $("mv-nav").hidden);
@@ -373,6 +400,22 @@ export async function startApp(doc, win) {
   if (emailEl && confirmEl) { emailEl.addEventListener("input", checkEmails); confirmEl.addEventListener("input", checkEmails); }
   $("mv-details").addEventListener("submit", (e) => { e.preventDefault(); if (!emailsOk()) return; rememberEmail(); c.details(details()); });
   $("mv-pay-btn").addEventListener("click", () => c.pay());
+  // SPLIT2: pay for home 2 (its payment page was opened before the guest left, so its dates are held; asking again reuses it)
+  $("mv-split-btn").addEventListener("click", async () => {
+    const sp = storage ? readSplit(storage) : null;
+    if (!sp || sp.stage !== "a") return;
+    const btn = $("mv-split-btn"); btn.disabled = true; $("mv-split-note").hidden = true;
+    const r = await createApi(win.fetch.bind(win)).pay(sp.b);
+    const url = r.kind === "reply" && r.http === 200 && r.body && typeof r.body.checkoutUrl === "string" && /^https:\/\/checkout\.stripe\.com\//.test(r.body.checkoutUrl) ? r.body.checkoutUrl : null;
+    if (!url) {
+      btn.disabled = false;
+      const late = r.kind === "reply" && r.body && ["QUOTE_EXPIRED", "SESSION_EXPIRED_NOT_REUSABLE", "SESSION_NOT_REUSABLE", "NOT_READY_FOR_PAYMENT", "DATES_CLAIMED"].includes(r.body.code);
+      $("mv-split-note").textContent = late ? SPLIT_LATE_TEXT : "We couldn't open the payment page for your second home just now. Please try again in a moment.";
+      $("mv-split-again").href = sp.bLink; $("mv-split-again").hidden = !late; $("mv-split-note").hidden = false; return;
+    }
+    if (!store.save({ token: sp.b, releaseRequested: false, detailsSaved: true, polls: [], uncertain: null }) || !writeSplit(storage, { ...sp, stage: "b", at: Date.now() })) { btn.disabled = false; return; }
+    win.location.assign(url);
+  });
   // GV2: apply a gift voucher = price the same stay again with the code. A refused code: say why, and price the stay again without it.
   const vNote = (t) => { $("mv-voucher-note").textContent = t; $("mv-voucher-note").hidden = !t; };
   $("mv-voucher").addEventListener("submit", async (e) => {
