@@ -7,6 +7,7 @@ import { PUBLIC_LISTING_KEYS, PUBLISH_DESCRIPTION } from "../lib/listing-public.
 const DEV_ORIGIN = "https://maravilla-booking-ui-git-dev-joel-goralskis-projects.vercel.app";
 const ORIGINAL_15 = ["bathrooms", "bedrooms", "city", "currency", "id", "images", "img", "maxNights", "minNights", "name", "sleeps", "slug", "source", "summary", "tagline"];
 const UX2A_5 = ["amenities", "beds", "checkInFrom", "checkOutBy", "description"];
+const MAP1_1 = ["area"];
 
 // Private/malicious material salted into every raw listing; none of it may reach the public body.
 const PRIVATE_DESCRIPTION = "<p>Lovely studio.</p><script>alert(1)</script> Door code 4321, lockbox by the gate. WiFi password: secret-pass. WhatsApp +52 322 123 4567, owner@example.com, Calle Morelos 12, 20.7512, -105.3321";
@@ -20,7 +21,7 @@ const rawListing = (id, name) => ({
   thumbnailUrl: `https://a0.muscache.com/${id}-t.jpg`,
   listingAmenities: amenitiesFixture || [{ id: 1, amenityId: 2, amenityName: "Wireless" }, { id: 2, amenityId: 3, amenityName: "Air conditioning" }],
   houseRules: "No parties. Key under the mat.", cancellationPolicy: "flexible", cancellationPolicyId: 879507,
-  address: "Calle 5 de Mayo 12", street: "Calle 5 de Mayo 12", zipcode: "63732", lat: 20.75, lng: -105.33,
+  address: "Calle 5 de Mayo 12", street: "Calle 5 de Mayo 12", zipcode: "63732", lat: 20.7531, lng: -105.3317,
   contactEmail: "owner@example.com", contactPhone1: "+52 1 322 000 0000", wifiUsername: "casa-wifi", wifiPassword: "secret-pass", doorSecurityCode: "4321",
   airbnbListingUrl: "https://airbnb.com/rooms/1", propertyLicenseNumber: "LIC-1", cleaningFee: 0, guestNightlyTax: 0, listingBedTypes: []
 });
@@ -79,19 +80,19 @@ test("env guard: 503 without naming variables", async () => {
   assert.equal(res.statusCode, 503); assert.equal(res.body.error, "LISTINGS_UNAVAILABLE"); assert.equal(JSON.stringify(res.body).includes("HOSTAWAY"), false);
 });
 
-test("happy path: pilot-scoped, exact 20-key allowlist, original 15 fields intact, headers unchanged", async () => {
+test("happy path: pilot-scoped, exact 21-key allowlist, original 15 fields intact, headers unchanged", async () => {
   const { res } = await call();
   assert.equal(res.statusCode, 200); assert.equal(res.body.ok, true); assert.equal(res.body.listings.length, 2);
   assert.deepEqual(Object.keys(res.body), ["ok", "checkedAt", "listings"]);
-  assert.deepEqual([...PUBLIC_LISTING_KEYS].sort(), [...ORIGINAL_15, ...UX2A_5].sort());
-  for (const l of res.body.listings) assert.deepEqual(Object.keys(l).sort(), [...ORIGINAL_15, ...UX2A_5].sort());
+  assert.deepEqual([...PUBLIC_LISTING_KEYS].sort(), [...ORIGINAL_15, ...UX2A_5, ...MAP1_1].sort());
+  for (const l of res.body.listings) assert.deepEqual(Object.keys(l).sort(), [...ORIGINAL_15, ...UX2A_5, ...MAP1_1].sort());
   const [a, b] = res.body.listings;
   assert.deepEqual(res.body.listings.map((l) => l.id), [603564, 603566]);
   // original 15, value by value (unchanged by UX2a)
-  assert.deepEqual({ ...a, images: undefined, summary: undefined, amenities: undefined, beds: undefined, checkInFrom: undefined, checkOutBy: undefined, description: undefined },
+  assert.deepEqual({ ...a, images: undefined, summary: undefined, amenities: undefined, beds: undefined, checkInFrom: undefined, checkOutBy: undefined, description: undefined, area: undefined },
     { id: 603564, source: "hostaway", slug: "hostaway-603564", name: "Hacienda 5 De Mayo", sleeps: 2, bedrooms: 1, bathrooms: 1, city: "Bucerías", tagline: "1 BR • 1 Bath • Bucerías",
       img: "https://hostaway-platform.s3.us-west-2.amazonaws.com/603564.jpg", currency: "MXN", minNights: 1, maxNights: 365,
-      images: undefined, summary: undefined, amenities: undefined, beds: undefined, checkInFrom: undefined, checkOutBy: undefined, description: undefined });
+      images: undefined, summary: undefined, amenities: undefined, beds: undefined, checkInFrom: undefined, checkOutBy: undefined, description: undefined, area: undefined });
   assert.deepEqual(a.images, [{ url: "https://hostaway-platform.s3.us-west-2.amazonaws.com/603564.jpg" }]);
   assert.equal(a.summary, null); // the default fixture's description carries private content, so the excerpt fails closed
   assert.equal(b.slug, "hostaway-603566"); assert.equal(b.name, "East Side Studio");
@@ -108,10 +109,11 @@ test("happy path: pilot-scoped, exact 20-key allowlist, original 15 fields intac
 test("no private or internal data leaks (keys or values)", async () => {
   const { res } = await call();
   const text = JSON.stringify(res.body);
-  const FORBIDDEN = ["address", "street", "zipcode", "63732", "Calle", "Morelos", "\"lat\"", "\"lng\"", "20.75", "105.33", "20.7512", "contact", "owner@", "+52", "322",
+  const FORBIDDEN = ["address", "street", "zipcode", "63732", "Calle", "Morelos", "20.7531", "105.3317", "20.7512", "contact", "owner@", "+52", "322",
     "wifi", "WiFi", "secret", "4321", "lockbox", "WhatsApp", "password", "<script", "alert(", "houseRules", "No parties", "Key under", "cancellation", "flexible", "879507",
     "airbnb", "muscache", "LIC-1", "License", "INTERNAL-", "internalListingName", "price", "2200", "cleaningFee", "Tax", "fake-token", "_schema", "_meta", "upstream", "publicCandidate", "flags"];
   for (const f of FORBIDDEN) assert.equal(text.includes(f), false, `leaked: ${f}`);
+  for (const l of res.body.listings) assert.deepEqual(l.area, { lat: 20.75375, lng: -105.33125, radiusM: 225 }); // MAP1: grid cell only
 });
 
 test("description is published only when the private-content scan is clean (owner decision 2026-11-27), as bounded plain text", async () => {
