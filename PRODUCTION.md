@@ -762,3 +762,12 @@ pay in full. Eligible when arrival is MORE than 90 days away (at exactly 90 the 
 - Migration 0043 booking.site_events applied on TEST and LIVE; POST /api/site/event live; booking-ui sends "split_shown" / "split_click" (anonymous: dates, party size, home only).
 - Not a pipeline change (approved ref unchanged). Weekly counts: SELECT date_trunc('week', created_at)::date, count(*) FILTER (WHERE event='split_shown'), count(*) FILTER (WHERE event='split_click') FROM booking.site_events GROUP BY 1 ORDER BY 1 DESC;
 - One LIVE split_shown row on 2026-12-09 is the post-release check.
+
+## OKFIX (2026-12-11): a paid booking stalled at the payment record — fixed, LIVE
+- Cause: Hostaway began sending guest-charge ids as text. The create reply was refused (REPLY_CHARGE_ID_INVALID) and the one confirming read
+  3 s later did not list the charge yet, so the recording went outcome_unknown + owner case; the confirmation waited on it.
+- Fixes (approved ref b9726fac): text ids accepted for the charge list / create reply only (OKFIX4); quick re-check after an unusable reply;
+  the worker's own re-check 15 min later settled by 0044 booking.recording_auto_resolve under the owner-resolution proof; one owner e-mail
+  per open case to info@ (0044 owner_alerts). 0044 applied on TEST and LIVE.
+- The affected booking was confirmed by the worker's re-check and its confirmation sent into the Hostaway conversation (2026-12-11).
+- Note: GitHub "run failed" e-mails go to the GitHub account, not info@; the 0044 owner e-mail is the alert to watch.
