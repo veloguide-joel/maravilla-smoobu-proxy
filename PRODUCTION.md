@@ -771,3 +771,10 @@ pay in full. Eligible when arrival is MORE than 90 days away (at exactly 90 the 
   per open case to info@ (0044 owner_alerts). 0044 applied on TEST and LIVE.
 - The affected booking was confirmed by the worker's re-check and its confirmation sent into the Hostaway conversation (2026-12-11).
 - Note: GitHub "run failed" e-mails go to the GitHub account, not info@; the 0044 owner e-mail is the alert to watch.
+
+## 2026-12-11 — last Tokeet feeds removed; checkout PRICE1 live
+- 628376: owner block (office use) now a Hostaway calendar block 2026-12-11 → 2027-07-31; Tokeet feed removed.
+- 628391: the Dec 24–31 Tokeet placeholder was a real Airbnb booking from the Tokeet period; entered by hand in Hostaway
+  (Hostaway Direct, host note explains; price shown is Hostaway's estimate, the guest paid on Airbnb); Tokeet feed removed.
+- No Tokeet feeds remain. Both checked on the public quote/split endpoints (unavailable for those dates).
+- PRICE1 (checkout): total + Airbnb saving + WhatsApp/email question line directly under the stay; cancellation policy beside the accept box.
