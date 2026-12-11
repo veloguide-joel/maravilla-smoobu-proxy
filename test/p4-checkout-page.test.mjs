@@ -186,6 +186,9 @@ test("W2: the journey ticks only what the server reported; the saving includes t
   assert.equal(savingOf({ ...price, lines: price.lines.filter((l) => l.amountMinor > 0) }), null);
   assert.equal(savingOf({ ...price, lines: [{ label: "Book Direct discount (10%)", amountMinor: -500 }] }), null, "only a saving measured against Airbnb is stated");
   assert.equal(savingOf(null), null);
+  // SAVE1: the same cent as the property page (Airbnb 841.92 - direct 673.53 = 168.39; the proportional formula gave 168.38)
+  assert.equal(savingOf({ currency: "USD", totalMinor: 67353, lines: [{ label: "Accommodation", amountMinor: 64080 }, { label: "Cleaning Fee", amountMinor: 5500 },
+    { label: "Book Direct discount (20% off the Airbnb total)", amountMinor: -13916 }, { label: "Taxes", amountMinor: 11689 }] }), 16839);
   for (const s of ["details", "pay", "payWait", "authorized", "confirming", "finalizing", "complete"]) assert.ok(!RESET_SCREENS.includes(s), s);
   for (const s of ["pay", "authorized", "confirming", "finalizing", "complete"]) assert.ok(!/Refresh status/.test(guestCopy({ screen: s }).text), s);
   assert.ok(WAIT_TIPS.length >= 6 && WAIT_TIPS.every((t) => t.length === 2 && t[0] && t[1]));
