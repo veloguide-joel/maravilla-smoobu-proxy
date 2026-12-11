@@ -9,7 +9,7 @@ body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.5 system
 .brand-id { display: flex; align-items: center; gap: 9px; } .brand-mark { width: 44px; height: 26px; flex: none; }
 .brand-roof { fill: none; stroke: var(--brand); stroke-width: 11; stroke-miterlimit: 6; } .brand-wave { fill: var(--wave); }
 .brand-name { font-family: Georgia, "Times New Roman", serif; font-weight: 700; font-size: 1.3rem; color: var(--brand); } .brand-name span { color: var(--direct); } .brand-note { color: var(--muted); font-size: .9rem; }
-main { max-width: 640px; margin: 0 auto; padding: 16px; }
+main { max-width: 1080px; margin: 0 auto; padding: 16px; }
 h1 { font-size: 1.4rem; margin: 8px 0; } h2 { font-size: 1.05rem; margin: 0 0 6px; }
 .muted { color: var(--muted); font-size: .9rem; }
 .stay { padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; }
@@ -83,3 +83,23 @@ form.voucher label { flex: 1 1 200px; }
 /* PRICE1: the saving and the question line, right under the total */
 .save-line { margin: 6px 0 0; padding: 10px 12px; border-radius: 8px; background: #e8f5ee; color: #155d3a; font-weight: 700; }
 .ask { margin: 10px 0 16px; font-size: .95rem; } .ask a { font-weight: 600; }
+
+/* LOOK1 (owner 2026-12-11, "like Airbnb"): the form on the left in cards; the stay summary card on the right (photo, dates, guests, price,
+   the saving banner). One column on phones, the summary first. */
+.layout { display: grid; gap: 28px; grid-template-columns: minmax(0, 1fr); }
+.flow { min-width: 0; max-width: 640px; }
+@media (min-width: 900px) { .layout { grid-template-columns: minmax(0, 1fr) 380px; align-items: start; } .summary { grid-column: 2; grid-row: 1; position: sticky; top: 16px; } .flow { grid-column: 1; grid-row: 1; } }
+.summary { display: grid; gap: 14px; }
+.sum-card { border: 1px solid var(--line); border-radius: 16px; padding: 18px; display: grid; gap: 0; box-shadow: 0 6px 20px rgba(0,0,0,.06); }
+.sum-home { display: flex; gap: 14px; align-items: center; padding-bottom: 14px; border-bottom: 1px solid var(--line); }
+.sum-home img { width: 112px; height: 112px; object-fit: cover; border-radius: 10px; flex: none; }
+.sum-home div { display: grid; gap: 4px; } .sum-name { font-size: 1.08rem; line-height: 1.3; }
+.sum-row { display: grid; gap: 2px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+.sum-label { font-weight: 700; }
+.sum-price { padding-top: 12px; } .sum-price .price { margin: 6px 0 0; } .sum-price .price li { display: flex; justify-content: space-between; gap: 12px; }
+.save-line { margin: 0; text-align: center; border-radius: 14px; padding: 14px; }
+.card { border: 1px solid var(--line); border-radius: 16px; padding: 18px; margin: 14px 0; }
+.card-title { font-size: 1.15rem; margin: 0 0 4px; }
+#mv-details input, #mv-voucher input { padding: 11px 12px; border-radius: 8px; }
+#mv-details-submit, #mv-pay-btn { padding: 14px 18px; font-size: 1.05rem; border-radius: 10px; }
+.has-summary #mv-stay { display: none !important; }
