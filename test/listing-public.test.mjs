@@ -152,11 +152,11 @@ test("input is not mutated", () => {
 
 test("MAP1: only the coarse grid cell is published, never the point", () => {
   const l = toPublicListing(rawListing(), 603564).listing;
-  assert.deepEqual(l.area, { lat: 20.7525, lng: -105.3325, radiusM: 450 });
+  assert.deepEqual(l.area, { lat: 20.75375, lng: -105.33125, radiusM: 225 });
   // every point in the same cell gives the same output
   assert.deepEqual(toPublicListing(rawListing({ lat: 20.7549, lng: -105.3301 }), 603564).listing.area, l.area);
-  // the circle covers the whole cell (half-diagonal of a 0.005-degree cell is under 400 m here)
-  for (const [lat, lng] of [[20.75, -105.335], [20.755, -105.33]]) {
+  // the circle covers the whole cell (half-diagonal of a 0.0025-degree cell is under 200 m here)
+  for (const [lat, lng] of [[20.7525, -105.3325], [20.755, -105.33]]) {
     const dy = (lat - l.area.lat) * 111320, dx = (lng - l.area.lng) * 111320 * Math.cos(lat * Math.PI / 180);
     assert.ok(Math.hypot(dx, dy) < l.area.radiusM);
   }
