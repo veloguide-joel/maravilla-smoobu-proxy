@@ -184,7 +184,7 @@ export function createApi(fetchFn, { timeoutMs = REQUEST_TIMEOUT_MS } = {}) {
   }
   return {
     create: (stay) => post(API.intents, stay, null),
-    details: (token, d) => post(API.step, { step: "details", ...d }, token),
+    details: (token, d) => post(API.step, { step: "details", ...d, ...(globalThis.MV_LANG === "es" ? { lang: "es" } : {}) }, token),   // ES3: e-mails in the guest's language
     pay: (token) => post(API.step, { step: "pay" }, token),
     release: (token) => post(API.step, { step: "release" }, token),
     status: (token) => post(API.step, { step: "status" }, token)

@@ -117,7 +117,7 @@ export const hasVoucherLine = (price) => !!price && Array.isArray(price.lines) &
 export function planDate(iso) {
   if (typeof iso !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(iso)) return "";
   const d = new Date(`${iso}T12:00:00Z`);
-  return Number.isNaN(d.getTime()) ? "" : d.toLocaleDateString("en-US", { timeZone: "UTC", year: "numeric", month: "long", day: "numeric" });
+  return Number.isNaN(d.getTime()) ? "" : d.toLocaleDateString(globalThis.MV_LANG === "es" ? "es-MX" : "en-US", { timeZone: "UTC", year: "numeric", month: "long", day: "numeric" });
 }
 /** DEP1: the three plan sentences (pure; amounts already server-computed) */
 export function planCopy(kind, x, currency) {
@@ -129,9 +129,9 @@ export function planCopy(kind, x, currency) {
   return "";
 }
 export function formatMoney(minor, currency) {
-  try { return new Intl.NumberFormat("en-US", { style: "currency", currency }).format(minor / 100); } catch { return `${(minor / 100).toFixed(2)} ${currency}`; }
+  try { const s = new Intl.NumberFormat("en-US", { style: "currency", currency }).format(minor / 100); return globalThis.MV_LANG === "es" && currency === "USD" ? s.replace("$", "US$") : s; } catch { return `${(minor / 100).toFixed(2)} ${currency}`; }
 }
-export const longDate = (iso) => { try { return new Intl.DateTimeFormat("en-US", { weekday: "short", year: "numeric", month: "short", day: "numeric", timeZone: "UTC" }).format(new Date(`${iso}T00:00:00Z`)); } catch { return iso; } };
+export const longDate = (iso) => { try { return new Intl.DateTimeFormat(globalThis.MV_LANG === "es" ? "es-MX" : "en-US", { weekday: "short", year: "numeric", month: "short", day: "numeric", timeZone: "UTC" }).format(new Date(`${iso}T00:00:00Z`)); } catch { return iso; } };
 
 // P7-1: while a paid booking is being confirmed the page checks by itself; the guest never has to press Refresh status.
 // The server allows 40 status reads per booking per 10 minutes; one read every 30 s stays well inside that, next to the controller's own reads.
@@ -429,11 +429,11 @@ export async function startApp(doc, win) {
     else if (hasVoucherLine(lastPrice)) vNote(VOUCHER_APPLIED);
   });
   $("mv-retry-btn").addEventListener("click", () => { if (c.state.retry === "details" && typeof $("mv-details").reportValidity === "function" && !$("mv-details").reportValidity()) return; if (c.state.retry === "details" && !emailsOk()) return; if (c.state.retry === "details") rememberEmail(); c.retryUncertain(details()); });
-  $("mv-ack-create-btn").addEventListener("click", () => { if (win.confirm("An earlier request may exist. Start a new booking request anyway?")) c.acknowledgeUncertainCreate(); });
+  $("mv-ack-create-btn").addEventListener("click", () => { if (win.confirm(globalThis.MV_LANG === "es" ? "Puede que exista una solicitud anterior. ¿Empezar una nueva solicitud de reserva de todos modos?" : "An earlier request may exist. Start a new booking request anyway?")) c.acknowledgeUncertainCreate(); });
   $("mv-refresh").addEventListener("click", () => c.refresh());
   // P4-1b: clear the finished booking from this tab (nothing is sent), then ask for the new stay's price
   $("mv-new-btn").addEventListener("click", () => { if (!stay || !offerNewStay(lastScreen, stay)) return; autoStarted = true; forgetEmail(); c.startOver(); c.create({ from: stay.from, to: stay.to, guests: stay.guests }); });
-  $("mv-restart").addEventListener("click", () => { if (win.confirm("Clear this booking from this page? This does not cancel a booking or a payment.")) { autoStarted = true; forgetEmail(); c.startOver(); } });
+  $("mv-restart").addEventListener("click", () => { if (win.confirm(globalThis.MV_LANG === "es" ? "¿Quitar esta reserva de esta página? Esto no cancela ninguna reserva ni pago." : "Clear this booking from this page? This does not cancel a booking or a payment.")) { autoStarted = true; forgetEmail(); c.startOver(); } });
   c.init();
   return c;
 }

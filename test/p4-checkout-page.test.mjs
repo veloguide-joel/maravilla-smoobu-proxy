@@ -196,7 +196,7 @@ test("W2: the journey ticks only what the server reported; the saving includes t
   assert.match(html, /<nav id="mv-nav" class="site-nav" aria-label="MiCasaDirect" hidden>/);
   assert.match(html, /id="mv-done-manage" class="cta" href="manage\.html"/);
   assert.match(html, /<p id="mv-stay" class="stay" translate="no" hidden>/);
-  assert.doesNotMatch(html, /style=|<script(?! type="module" src="checkout\.js")/);
+  assert.doesNotMatch(html, /style=|<script(?! type="module" src="checkout\.js"| src="i18n\.js")/);
 });
 
 test("EM1: the guest types the email twice and the form only continues when both match", async () => {

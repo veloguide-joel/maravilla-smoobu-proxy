@@ -61,9 +61,9 @@ export async function lookup(fetchFn, ref, email) {
 }
 
 export function formatMoney(minor, currency) {
-  try { return new Intl.NumberFormat("en-US", { style: "currency", currency }).format(minor / 100); } catch { return `${(minor / 100).toFixed(2)} ${currency}`; }
+  try { const s = new Intl.NumberFormat("en-US", { style: "currency", currency }).format(minor / 100); return globalThis.MV_LANG === "es" && currency === "USD" ? s.replace("$", "US$") : s; } catch { return `${(minor / 100).toFixed(2)} ${currency}`; }
 }
-export const longDate = (iso) => { try { return new Intl.DateTimeFormat("en-US", { weekday: "long", year: "numeric", month: "long", day: "numeric", timeZone: "UTC" }).format(new Date(`${iso}T00:00:00Z`)); } catch { return iso; } };
+export const longDate = (iso) => { try { return new Intl.DateTimeFormat(globalThis.MV_LANG === "es" ? "es-MX" : "en-US", { weekday: "long", year: "numeric", month: "long", day: "numeric", timeZone: "UTC" }).format(new Date(`${iso}T00:00:00Z`)); } catch { return iso; } };
 export const nightsBetween = (from, to) => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86400000);
 export const REFUND_TEXT = Object.freeze({ pending: "Refund: being arranged. We will confirm by email.", none: "Refund: none under the cancellation policy.",
   partial: "Refund: a partial refund has been made.", full: "Refund: a full refund has been made." });

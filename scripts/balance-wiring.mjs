@@ -9,6 +9,7 @@
 // E-mail: Resend with an idempotency key per booking per kind. The database decides who may be e-mailed (recipientOk, the 0030 rule).
 // Keys: TEST = sk_test_ only; LIVE = rk_live_ only (the restricted key). Nothing is logged.
 import { renderBalanceEmail, BALANCE_SENDER, BALANCE_REPLY_TO } from "../lib/checkout/balance-copy.js";
+import { guestLangOf } from "../lib/checkout/guest-lang.js";
 import { homeNameFor } from "../lib/checkout/home-names.js";
 import { guestCopy } from "../lib/notify/guest-copy.js";
 
@@ -27,7 +28,7 @@ export const balanceTitle = (intentId) => `MiCasaDirect balance mvbal1-${intentI
 const refuse = (code) => { const e = new Error(code); e.code = code; throw e; };
 
 /**
- * createBalanceWiring({ mode, stripeKey, resendKey?, hostawaySend, fetch? })
+ * createBalanceWiring({ mode, stripeKey, resendKey?, hostawaySend, fetch?, pool? })   (ES3: pool, when given, picks the guest's e-mail language)
  *   -> { chargeBalance, readLinkSession, recordInHostaway, sendGuest, sendOwner }
  */
 export function createBalanceWiring(o) {
@@ -139,7 +140,8 @@ export function createBalanceWiring(o) {
   /** guest e-mail ("receipt" | "failure" | "reminder"): -> true when Resend accepted it */
   async function sendGuest(kind, row) {
     if (row.recipientOk !== true || typeof row.email !== "string") return false;
-    const c = renderBalanceEmail(kind, factsOf(row));
+    const lang = o.pool && typeof o.pool.query === "function" ? await guestLangOf(o.pool, row.intentId) : "en";   // ES3
+    const c = renderBalanceEmail(kind, { ...factsOf(row), lang });
     if (!c.ok) return false;
     return (await post(`bal-${kind}-${row.intentId}`, { from: BALANCE_SENDER, to: [row.email], ...guestCopy(mode === "live"), reply_to: BALANCE_REPLY_TO, subject: c.subject, text: c.text })) !== null;
   }
