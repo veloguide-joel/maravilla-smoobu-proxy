@@ -796,3 +796,4 @@ pay in full. Eligible when arrival is MORE than 90 days away (at exactly 90 the 
 - Details step accepts `lang`; e-mails follow it: confirmation (bcc-v3 es, manage link `?lang=es`), balance (guest e-mails), cancellation/refund notices, gift voucher (sign-up `lang`).
 - TEST check: Spanish details step stored lang 'es'; English rows unchanged.
 - To go LIVE (with the Spanish site): apply 0045 on LIVE first, then promote e7-test -> production; this touches the pipeline, so the owner updates MV_LIVE_APPROVED_REF afterwards. booking-ui es1 -> main after the proxy (the /es gift page sends `lang`, refused by the old sign-up API).
+- 2026-12-11 LIVE: 0045 applied on LIVE (9 existing guest rows, all 'en'); production merge #387 = a66b05c0; booking-ui #88 (Spanish site /es) on main. Owner to set MV_LIVE_APPROVED_REF = a66b05c0f22c2b720e59312648bfbc5f03cd2b49. After that: resubmit sitemap in Google Search Console.
