@@ -106,7 +106,7 @@ test("missing images: img falls back to thumbnailUrl, then null; images is []", 
 });
 
 test("image list is bounded to MAX_PUBLIC_IMAGES", () => {
-  const many = Array.from({ length: 40 }, (_, i) => ({ url: `https://img.example/${i}.jpg`, sortOrder: i }));
+  const many = Array.from({ length: 80 }, (_, i) => ({ url: `https://img.example/${i}.jpg`, sortOrder: i }));
   assert.equal(toPublicListing(rawListing({ listingImages: many }), 603564).listing.images.length, MAX_PUBLIC_IMAGES);
 });
 
