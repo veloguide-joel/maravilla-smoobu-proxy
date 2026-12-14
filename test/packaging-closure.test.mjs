@@ -23,7 +23,7 @@ const INTENT_CLOSURE_STATIC = ["lib/checkout/intent-api-http.js", "lib/checkout/
 const INTENT_CLOSURE_DYNAMIC = ["lib/bookability.js", "lib/booking-db/codec.js", "lib/booking-db/config.js", "lib/booking-db/intent-access.js",
   "lib/booking-db/operations.js", "lib/booking-db/pool.js", "lib/booking-db/repo.js", "lib/booking-db/webhooks.js", "lib/checkout/final-price.js",
   "lib/checkout/intent-api-core.js", "lib/checkout/intent-state.js", "lib/checkout/pay-plan.js", "lib/checkout/server-pricer.js", "lib/checkout/tax-policy.js", "lib/checkout/stripe-test-webhook.js",
-  "lib/direct-policy.js", "lib/direct-pricing.js", "lib/hostaway-calendar.js", "lib/hostaway.js", "lib/public-api.js", "lib/quote-public.js"];
+  "lib/direct-policy.js", "lib/direct-pricing.js", "lib/hostaway-calendar.js", "lib/hostaway.js", "lib/monthly-from-28.js", "lib/public-api.js", "lib/quote-public.js"];
 
 const WEBHOOK_CLOSURE = Object.freeze([
   "api/checkout/stripe-webhook.js",
@@ -39,7 +39,7 @@ const OTHER_API = Object.freeze({
   "api/booking/flexible.js": { files: ["api/booking/flexible.js", "lib/bookability.js", "lib/flexible-search.js", "lib/hostaway-calendar.js", "lib/hostaway.js", "lib/listing-content.js", "lib/listing-public.js", "lib/public-api.js", "lib/public-catalog.js"], packages: [] },   // FLEX1
   "api/booking/split.js": { files: ["api/booking/split.js", "lib/bookability.js", "lib/hostaway-calendar.js", "lib/hostaway.js", "lib/listing-content.js", "lib/listing-public.js", "lib/public-api.js", "lib/public-catalog.js", "lib/split-search.js"], packages: [] },   // SPLIT1
   "api/booking/listings.js": { files: ["api/booking/listings.js", "lib/hostaway.js", "lib/listing-content.js", "lib/listing-public.js", "lib/public-api.js", "lib/public-catalog.js"], packages: [] },
-  "api/booking/quote.js": { files: ["api/booking/quote.js", "lib/bookability.js", "lib/direct-policy.js", "lib/direct-pricing.js", "lib/direct-public.js", "lib/hostaway-calendar.js", "lib/hostaway.js", "lib/listing-content.js", "lib/listing-public.js", "lib/public-api.js", "lib/public-catalog.js", "lib/quote-public.js"], packages: [] },
+  "api/booking/quote.js": { files: ["api/booking/quote.js", "lib/bookability.js", "lib/direct-policy.js", "lib/direct-pricing.js", "lib/direct-public.js", "lib/hostaway-calendar.js", "lib/hostaway.js", "lib/listing-content.js", "lib/listing-public.js", "lib/monthly-from-28.js", "lib/public-api.js", "lib/public-catalog.js", "lib/quote-public.js"], packages: [] },
   "api/health.js": { files: ["api/health.js"], packages: [] },
   "api/hostaway/calendar.js": { files: ["api/hostaway/calendar.js", "lib/diag-auth.js", "lib/hostaway.js"], packages: ["node:crypto"] },
   "api/hostaway/listing.js": { files: ["api/hostaway/listing.js", "lib/diag-auth.js", "lib/hostaway.js", "lib/listing-content.js", "lib/listing-public.js"], packages: ["node:crypto"] },

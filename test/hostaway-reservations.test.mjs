@@ -546,10 +546,11 @@ test("mapping: every response/lookup assumption not stated in the docs is labell
 // Exact source pins deliberately require another review for ANY future edit. This is not a JavaScript parser or a transitive-import proof.
 const CLOSURE_PATH_ONLY_PINS = Object.freeze({
   "scripts/e4-write-runner/happy-preflight.mjs": "30b9ec467c2d5b6d025f0636519f1291ae6f68dbefc050c41551a8366bf3ce99",
-  "scripts/e7-connected/run-binding-r1.mjs": "276e48c54bd71fe174ad78d8589e7eebebba583ba40814017d2bd6e06710a4c2",
+  "scripts/e7-connected/run-binding-r1.mjs": "e272656888de9e78cd07eb9359fe67f678d594bc578fa9d5d4e1637bde735f0f",
   "scripts/e7-connected/run-plan-cli-main.mjs": "5a4826182b825345243b5eca69563dc39696660e73d656f04debd915cdbcfa84",
+  // 2026-12-14 monthly-from-28: run-binding-r1 and run-plan-v1 re-pinned; only "lib/monthly-from-28.js" added to their closure-path lists (reviewed, data only)
   // C136: run-plan-v1 pin 585a9012 -> b4b6144a: only its reservation-worker ORIGIN pin changed (comment + digest); closure-path data unchanged
-  "scripts/e7-connected/run-plan-v1.mjs": "ef7adae034e08d641733088158443fc603258d7d6a05b793811e6a70806119d3"
+  "scripts/e7-connected/run-plan-v1.mjs": "c703f09b03673f929edaa60e056faa726bdfc4cf998d964d727559117ecfd4da"
 });
 function assertClosurePathOnly(source, label) {
   assert.ok(Object.hasOwn(CLOSURE_PATH_ONLY_PINS, label), `${label}: must be individually reviewed`);

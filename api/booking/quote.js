@@ -26,6 +26,7 @@ import { evaluateStay, parseISODate, nightsBetween, DEFAULT_POLICY } from "../..
 import { validatePriceDetails, publicReasons, decisionFor, PUBLIC_QUOTE_KEYS, QUOTE_NOTE } from "../../lib/quote-public.js";
 import { applyPublicCors, withDeadline, todayInTimeZone } from "../../lib/public-api.js";
 import { buildDirectEstimate } from "../../lib/direct-public.js";
+import { applyMonthlyFrom28 } from "../../lib/monthly-from-28.js";
 
 const MAX_NIGHTS = DEFAULT_POLICY.maxStayNights; // 90 — API search limit, independent of the listing's 365
 const MAX_GUESTS = 10;                           // request sanity only; real capacity comes from the listing
@@ -45,7 +46,8 @@ async function fetchListingConstraints(id) {
   return {
     ok: true,
     currency,
-    listing: { id, personCapacity: raw.personCapacity, minNights: raw.minNights, maxNights: raw.maxNights }
+    listing: { id, personCapacity: raw.personCapacity, minNights: raw.minNights, maxNights: raw.maxNights },
+    monthlyDiscount: raw.monthlyDiscount // multiplier (0.6 = 40 % off); used only by applyMonthlyFrom28
   };
 }
 
@@ -132,6 +134,9 @@ export default async function handler(req, res) {
         console.error("[booking/quote] price upstream", { id, error: pr.error ?? null, upstreamStatus: pr.upstreamStatus ?? pr.status ?? null });
         return { status: 502, body: { ok: false, error: "PRICE_UNAVAILABLE" } };
       }
+      // 2026-12-14 owner decision: 28+ nights at the monthly rate (Hostaway applies it only from 30).
+      const m28 = applyMonthlyFrom28({ priceDetails: pr.json, nights, listing: { monthlyDiscount: lc.monthlyDiscount } });
+      pr.json = m28.priceDetails;
       const price = validatePriceDetails(pr.json);
       if (!price.ok) {
         console.error("[booking/quote] price payload refused", { id, error: price.error });
