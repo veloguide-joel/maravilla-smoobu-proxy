@@ -378,6 +378,8 @@ export async function startApp(doc, win) {
       const a = announcementFor({ ...v, title: c.title, notice: v.notice ? { ...v.notice, text: guestNoticeFor(v.notice) } : null }, announced);
       if (a) { announced = a.key; if (a.key !== null || $("mv-announce").textContent !== "") $("mv-announce").textContent = a.text; }
       // the guest already chose the stay on the property page: ask the server for the price once, without another click
+      // GA1: one analytics event per checkout step (no guest details), so the owners can see how many start and finish
+      if (typeof win.gtag === "function" && v.screen !== win.__mvGaStep) { win.__mvGaStep = v.screen; try { win.gtag("event", v.screen === "complete" ? "booking_complete" : "checkout_step", { step: v.screen, listing_id: stay ? stay.listingId : 0 }); } catch { /* analytics only */ } }
       if (v.screen === "create" && stay && !autoStarted && !v.busy && ctl) { autoStarted = true; win.setTimeout(() => ctl.create({ from: stay.from, to: stay.to, guests: stay.guests }), 0); }
     }
   };
