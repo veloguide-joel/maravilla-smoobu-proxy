@@ -68,6 +68,7 @@ const EXPECTED_API_FILES = Object.freeze([
   "api/site/event.js",         // TRACK1: anonymous split-stay events (lib/site-events.js, migration 0043)      // SPLIT1: split-stay suggestions (read-only; lib/split-search.js)   // FLEX1: flexible-date search (read-only; lib/flexible-search.js)
   "api/booking/listings.js",
   "api/booking/quote.js",
+  "api/care/request.js",      // CARE1: CasaSure care requests (write-only; lib/care-request.js, migration 0046)
   "api/checkout/config.js",
   "api/checkout/intent-step.js",
   "api/checkout/intents.js",
