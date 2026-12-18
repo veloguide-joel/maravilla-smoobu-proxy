@@ -796,3 +796,11 @@ pay in full. Eligible when arrival is MORE than 90 days away (at exactly 90 the 
 - Details step accepts `lang`; e-mails follow it: confirmation (bcc-v3 es, manage link `?lang=es`), balance (guest e-mails), cancellation/refund notices, gift voucher (sign-up `lang`).
 - TEST check: Spanish details step stored lang 'es'; English rows unchanged.
 - To go LIVE (with the Spanish site): apply 0045 on LIVE first, then promote e7-test -> production; this touches the pipeline, so the owner updates MV_LIVE_APPROVED_REF afterwards. booking-ui es1 -> main after the proxy (the /es gift page sends `lang`, refused by the old sign-up API).
+- 2026-12-11 LIVE: 0045 applied on LIVE (9 existing guest rows, all 'en'); production merge #387 = a66b05c0; booking-ui #88 (Spanish site /es) on main. Owner to set MV_LIVE_APPROVED_REF = a66b05c0f22c2b720e59312648bfbc5f03cd2b49. After that: resubmit sitemap in Google Search Console.
+
+## 2026-12-18: CARE1 property-care requests (CasaSure), LIVE
+
+- `POST /api/care/request` (`lib/care-request.js`), migration `0046_care_request` (applied on TEST and LIVE, `db/apply/care1-0046-{test,live}.sql`). Same shape and settings as the host interest list (HS3): write-only table, rate limits,
+  notice and confirmation through the `MV_HOST_INTEREST_*` settings. The notice goes to the owners' inbox; only the LIVE deployment also
+  sends it to CasaSure. TEST never e-mails CasaSure.
+- Guest-site page: "For Owners" > Property care (booking-ui `mcd-catalog`).
