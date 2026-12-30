@@ -106,7 +106,7 @@ export async function startSplit(doc, win) {
     return card;
   });
   $("sp-two").textContent = together ? togetherText(n) : SPLIT_TWO_TEXT;
-  if (n === 3) { $("sp-policy-title").textContent = "Three bookings, each with its own terms"; const tl = $("sp-total").parentElement.querySelector(".sum-label"); if (tl) tl.textContent = "Total for all three homes"; }
+  if (n === 3) { doc.title = "MiCasaDirect — Book all three homes"; $("sp-oneform").textContent = "One form for all three homes."; $("sp-policy-title").textContent = "Three bookings, each with its own terms"; const tl = $("sp-total").parentElement.querySelector(".sum-label"); if (tl) tl.textContent = "Total for all three homes"; }
   const pol = $("sp-policy-list"); pol.replaceChildren();
   for (const line of CANCELLATION_POLICY) { const li = doc.createElement("li"); li.textContent = line; pol.append(li); }
   $("sp-terms-label").textContent = termsVersion ? `I understand these are ${word} separate bookings, and I accept each home's cancellation policy above and the booking terms (version ${termsVersion}).` : "Booking is not available right now.";
