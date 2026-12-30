@@ -163,19 +163,34 @@ export function readSplit(storage) {
   try {
     const v = JSON.parse(storage.getItem(SPLIT_KEY) || "null");
     const tok = /^[A-Za-z0-9_-]{43}$/;
-    if (!v || !tok.test(v.a || "") || !tok.test(v.b || "") || !["a", "b"].includes(v.stage)) return null;
-    return { a: v.a, b: v.b, stage: v.stage, bName: typeof v.bName === "string" && v.bName ? v.bName.slice(0, 80) : "your second home",
-      bLink: typeof v.bLink === "string" && v.bLink.startsWith("checkout.html?") ? v.bLink : "https://www.micasadirect.com/" };
+    if (!v || !tok.test(v.a || "") || !tok.test(v.b || "") || !["a", "b", "c"].includes(v.stage)) return null;
+    // COMBO1: an optional third home (a "stay together" group of three homes on the same dates)
+    const c = tok.test(v.c || "") ? v.c : null;
+    if (v.stage === "c" && !c) return null;
+    const link = (x) => typeof x === "string" && x.startsWith("checkout.html?") ? x : "https://www.micasadirect.com/";
+    return { a: v.a, b: v.b, stage: v.stage, bName: typeof v.bName === "string" && v.bName ? v.bName.slice(0, 80) : "your second home", bLink: link(v.bLink),
+      ...(c ? { c, cName: typeof v.cName === "string" && v.cName ? v.cName.slice(0, 80) : "your third home", cLink: link(v.cLink) } : {}) };
   } catch { return null; }
 }
 export function writeSplit(storage, v) { try { storage.setItem(SPLIT_KEY, JSON.stringify(v)); return storage.getItem(SPLIT_KEY) !== null; } catch { return false; } }
-/** SPLIT2: what the page shows for a split stay on this screen: "next" (offer home 2), "done" (both paid) or null */
+/** SPLIT2: what the page shows for a split stay on this screen: "next" (offer the next home), "done" (all paid) or null.
+ *  COMBO1: with a third home, home 2's approved payment offers home 3, and "done" comes after home 3. */
 export function splitStep(sp, token, screen) {
   if (!sp || !token) return null;
   if (sp.stage === "a" && token === sp.a && SPLIT_NEXT_SCREENS.includes(screen)) return "next";
-  if (sp.stage === "b" && token === sp.b && screen === "complete") return "done";
+  if (sp.stage === "b" && token === sp.b && sp.c && SPLIT_NEXT_SCREENS.includes(screen)) return "next";
+  if (sp.stage === "b" && token === sp.b && !sp.c && screen === "complete") return "done";
+  if (sp.stage === "c" && token === sp.c && screen === "complete") return "done";
   return null;
 }
+/** COMBO1: the home the "next" step offers: its token, name, booking link, the stage it moves to and the button's words. */
+export function splitNext(sp) {
+  if (!sp) return null;
+  if (sp.stage === "a") return { token: sp.b, name: sp.bName, link: sp.bLink, stage: "b", button: "Pay for my second home" };
+  if (sp.stage === "b" && sp.c) return { token: sp.c, name: sp.cName, link: sp.cLink, stage: "c", button: "Pay for my third home" };
+  return null;
+}
+export const SPLIT_LATE_TEXT_3 = "The hold on your third home has run out, so it needs to be booked again. Your other bookings are not affected.";
 export const SPLIT_LATE_TEXT = "The hold on your second home has run out, so it needs to be booked again. Your first booking is not affected.";
 export const sentToText = (email, done) => {
   const e = typeof email === "string" ? email.trim() : "";
@@ -364,7 +379,12 @@ export async function startApp(doc, win) {
       const sp = storage ? readSplit(storage) : null;
       const sstep = splitStep(sp, ctl && ctl.state && ctl.state.st ? ctl.state.st.token : null, v.screen);
       show("mv-split-next", sstep === "next"); show("mv-split-done", sstep === "done");
-      if (sstep === "next") $("mv-split-name").textContent = sp.bName;
+      if (sstep === "next") {
+        const nx = splitNext(sp); $("mv-split-name").textContent = nx.name; $("mv-split-btn").textContent = nx.button;
+        $("mv-split-kicker").textContent = sp.c ? (nx.stage === "c" ? "Step 3 of 3" : "Step 2 of 3") : "Step 2 of 2";
+        $("mv-split-lead").textContent = nx.stage === "c" ? "Your second home's payment is approved. Your third home is held for you, with your details already filled in." : "Your first home's payment is approved. Your second home is held for you, with your details already filled in.";
+      }
+      if (sstep === "done" && sp.c) $("mv-split-done").textContent = "All three homes are booked. You'll receive a confirmation email for each one.";
       const ref = BOOKING_REF_RE.test(c.text) ? BOOKING_REF_RE.exec(c.text)[1] : null;
       $("mv-done-manage").setAttribute("href", ref ? `manage.html#${ref}` : "manage.html"); show("mv-done", done);
       show("mv-nav", plan.mode !== "off" || SETTLED_SCREENS.includes(v.screen) || RESET_SCREENS.includes(v.screen)); show("mv-brand-note", $("mv-nav").hidden);
@@ -405,17 +425,18 @@ export async function startApp(doc, win) {
   // SPLIT2: pay for home 2 (its payment page was opened before the guest left, so its dates are held; asking again reuses it)
   $("mv-split-btn").addEventListener("click", async () => {
     const sp = storage ? readSplit(storage) : null;
-    if (!sp || sp.stage !== "a") return;
+    const nx = splitNext(sp);
+    if (!nx) return;
     const btn = $("mv-split-btn"); btn.disabled = true; $("mv-split-note").hidden = true;
-    const r = await createApi(win.fetch.bind(win)).pay(sp.b);
+    const r = await createApi(win.fetch.bind(win)).pay(nx.token);
     const url = r.kind === "reply" && r.http === 200 && r.body && typeof r.body.checkoutUrl === "string" && /^https:\/\/checkout\.stripe\.com\//.test(r.body.checkoutUrl) ? r.body.checkoutUrl : null;
     if (!url) {
       btn.disabled = false;
       const late = r.kind === "reply" && r.body && ["QUOTE_EXPIRED", "SESSION_EXPIRED_NOT_REUSABLE", "SESSION_NOT_REUSABLE", "NOT_READY_FOR_PAYMENT", "DATES_CLAIMED"].includes(r.body.code);
-      $("mv-split-note").textContent = late ? SPLIT_LATE_TEXT : "We couldn't open the payment page for your second home just now. Please try again in a moment.";
-      $("mv-split-again").href = sp.bLink; $("mv-split-again").hidden = !late; $("mv-split-note").hidden = false; return;
+      $("mv-split-note").textContent = late ? (nx.stage === "c" ? SPLIT_LATE_TEXT_3 : SPLIT_LATE_TEXT) : (nx.stage === "c" ? "We couldn't open the payment page for your third home just now. Please try again in a moment." : "We couldn't open the payment page for your second home just now. Please try again in a moment.");
+      $("mv-split-again").href = nx.link; $("mv-split-again").hidden = !late; $("mv-split-note").hidden = false; return;
     }
-    if (!store.save({ token: sp.b, releaseRequested: false, detailsSaved: true, polls: [], uncertain: null }) || !writeSplit(storage, { ...sp, stage: "b", at: Date.now() })) { btn.disabled = false; return; }
+    if (!store.save({ token: nx.token, releaseRequested: false, detailsSaved: true, polls: [], uncertain: null }) || !writeSplit(storage, { ...sp, stage: nx.stage, at: Date.now() })) { btn.disabled = false; return; }
     win.location.assign(url);
   });
   // GV2: apply a gift voucher = price the same stay again with the code. A refused code: say why, and price the stay again without it.
