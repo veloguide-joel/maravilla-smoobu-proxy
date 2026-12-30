@@ -43,3 +43,28 @@ test("home 2 is offered only in the tab that paid home 1, and 'both booked' only
   s.setItem(SPLIT_KEY, JSON.stringify({ a: "x", b: T2, stage: "a" })); assert.equal(readSplit(s), null);   // malformed: ignored
   s.setItem(SPLIT_KEY, JSON.stringify({ a: T1, b: T2, stage: "a", bLink: "https://evil.example/" })); assert.equal(readSplit(s).bLink, "https://www.micasadirect.com/");
 });
+
+// COMBO1: "stay together" — two or three homes on the same dates, the group shared between them.
+test("a stay-together link gives two or three homes on the same dates, each with its own guests", async () => {
+  const { togetherText } = await import("../public/split.js");
+  const r = parseSplitQuery("?homes=628346,628372,628377&from=2027-05-03&to=2027-05-10&g=4,4,4");
+  assert.equal(r.ok, true); assert.equal(r.mode, "together"); assert.equal(r.guests, 12);
+  assert.deepEqual(r.parts.map((p) => [p.listingId, p.from, p.to, p.nights, p.guests]), [[628346, "2027-05-03", "2027-05-10", 7, 4], [628372, "2027-05-03", "2027-05-10", 7, 4], [628377, "2027-05-03", "2027-05-10", 7, 4]]);
+  for (const bad of ["?homes=1&from=2027-05-03&to=2027-05-10&g=4", "?homes=1,2,3,4&from=2027-05-03&to=2027-05-10&g=1,1,1,1", "?homes=1,1&from=2027-05-03&to=2027-05-10&g=2,2",
+    "?homes=1,2&from=2027-05-10&to=2027-05-03&g=2,2", "?homes=1,2&from=2027-05-03&to=2027-05-10&g=2", "?homes=1,2&from=2027-05-03&to=2027-05-10&g=2,0", "?homes=1,2&from=2027-05-03&to=2027-05-10&g=2,2&x=1"])
+    assert.equal(parseSplitQuery(bad).ok, false, bad);
+  assert.match(togetherText(3), /three separate bookings/); assert.match(togetherText(3), /still stand under their own terms\./);
+});
+
+test("with a third home, home 2's approved payment offers home 3, and 'all booked' comes after home 3", async () => {
+  const { splitNext } = await import("../public/checkout.js");
+  const T3 = "c".repeat(43), s = memory();
+  writeSplit(s, { a: T1, b: T2, c: T3, stage: "a", bName: "Villa D", bLink: "checkout.html?listing=2", cName: "Villa A", cLink: "checkout.html?listing=3" });
+  let sp = readSplit(s);
+  assert.equal(splitStep(sp, T1, "authorized"), "next"); assert.equal(splitNext(sp).token, T2);
+  writeSplit(s, { ...sp, stage: "b" }); sp = readSplit(s);
+  assert.equal(splitStep(sp, T2, "complete"), "next"); assert.equal(splitNext(sp).token, T3); assert.equal(splitNext(sp).name, "Villa A");
+  writeSplit(s, { ...sp, stage: "c" }); sp = readSplit(s);
+  assert.equal(splitStep(sp, T3, "confirming"), null); assert.equal(splitStep(sp, T3, "complete"), "done"); assert.equal(splitNext(sp), null);
+  s.setItem(SPLIT_KEY, JSON.stringify({ a: T1, b: T2, stage: "c" })); assert.equal(readSplit(s), null);   // stage c without a third home: ignored
+});
